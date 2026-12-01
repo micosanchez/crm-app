@@ -36,6 +36,12 @@ export interface SendTextArgs {
   automated?: boolean;
   entityKind?: string;
   entityId?: string;
+  /**
+   * An automated reply to someone who just reached out (e.g. missed-call text-back).
+   * They started the conversation, so quiet hours and the 48h cooldown don't apply;
+   * opt-outs and the daily cap still do.
+   */
+  reply?: boolean;
   /** Automated sends are marked done so they don't sit open in the Operations inbox. */
   markInboxDone?: boolean;
 }
@@ -84,7 +90,7 @@ export async function sendText(args: SendTextArgs): Promise<SendTextResult> {
   /* ---------- Guardrails (automated sends only) ---------- */
   if (args.automated) {
     const hour = detroitHour();
-    if (hour < QUIET_START_HOUR || hour >= QUIET_END_HOUR) {
+    if (!args.reply && (hour < QUIET_START_HOUR || hour >= QUIET_END_HOUR)) {
       return { ok: false, skipped: 'quiet_hours' };
     }
     if (admin) {
@@ -100,7 +106,7 @@ export async function sendText(args: SendTextArgs): Promise<SendTextResult> {
         .like('event', 'sms:%')
         .eq('status', 'sent')
         .gte('created_at', since);
-      if ((recent ?? 0) > 0) return { ok: false, skipped: 'cooldown' };
+      if (!args.reply && (recent ?? 0) > 0) return { ok: false, skipped: 'cooldown' };
 
       const dayStart = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
       const { count: today } = await admin
@@ -199,7 +205,8 @@ export function explainSkip(skip: QuoSkip): string {
 
 export type TemplateKey =
   | 'intake_link' | 'request_received' | 'quote_link'
-  | 'quote_followup' | 'on_my_way' | 'job_complete';
+  | 'quote_followup' | 'on_my_way' | 'job_complete'
+  | 'missed_call' | 'review_request';
 
 export interface TemplateVars {
   first_name?: string;
@@ -230,6 +237,12 @@ export const TEMPLATES: Record<TemplateKey, (v: TemplateVars) => string> = {
 
   on_my_way: (v) =>
     `Hi${v.first_name ? ` ${v.first_name}` : ''}, ${v.business ?? BUSINESS} here. We're on our way and should be there shortly.`,
+
+  missed_call: (v) =>
+    `Hi, this is ${v.business ?? BUSINESS}. Sorry we missed your call. What can we help you get rid of? Reply here, or send a few photos and we'll get you an estimate.`,
+
+  review_request: (v) =>
+    `Hi${v.first_name ? ` ${v.first_name}` : ''}, thanks again for choosing ${v.business ?? BUSINESS}. If we did a good job, a quick Google review would mean a lot to our small business: ${v.link}`,
 
   job_complete: (v) =>
     `All done${v.first_name ? `, ${v.first_name}` : ''}. Thanks for having ${v.business ?? BUSINESS} out. Your invoice is here: ${v.link}`,

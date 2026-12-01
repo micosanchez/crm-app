@@ -29,6 +29,10 @@
 [functions."lead-alert-cron"]
   schedule = "*/5 * * * *"
 
+# Quote follow-ups + review requests — hourly at :07. Each part is off until its FF_ env var is set.
+[functions."follow-up-cron"]
+  schedule = "7 * * * *"
+
 # Required environment variables (set in Netlify UI → Site settings → Environment variables):
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -36,6 +40,11 @@
 #   RESEND_API_KEY, NOTIFY_EMAIL (email sending)
 #   CRON_SECRET                (any random string — protects /api/cron/notifications)
 #   LEAD_ALERT_PHONE           (the cell that gets speed-to-lead texts; alerts are off until set)
+#   QUO_WEBHOOK_SECRET         (signing key of the Quo webhook → /api/webhooks/quo; inbox + missed calls off until set)
+#   FF_MISSED_CALL_TEXT=1      (text back missed callers)
+#   FF_QUOTE_FOLLOWUPS=1       (auto-nudge sent quotes at 2 and 5 days)
+#   FF_REVIEW_REQUESTS=1, GOOGLE_REVIEW_URL (review link texted the day after a job is completed)
+#   NEXT_PUBLIC_FF_INBOX=1     (show the Inbox screen)
 #   NOTIFY_FROM                (optional — set after verifying a domain in Resend)
 #   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (Rentals: test keys until Stage 11 passes)
 #   NETLIFY_FORM_WEBHOOK_SECRET (random string — must match the "JWS secret token" on the website's
