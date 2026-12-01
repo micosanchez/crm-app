@@ -64,6 +64,7 @@ const LINKS: NavLink[] = [
   { href: '/documents', label: 'Documents', icon: 'documents', mobile: false, group: 'Admin', roles: STAFF },
   { href: '/team', label: 'Team', icon: 'team', mobile: false, group: 'Admin', roles: ['admin'] },
   { href: '/settings/automations', label: 'Automations', icon: 'recurring', mobile: false, group: 'Admin', roles: ['admin'], flag: 'automations' },
+  { href: '/settings/email', label: 'Email inbox', icon: 'settings', mobile: false, group: 'Admin', roles: ['admin'], flag: 'emailInbox' },
   { href: '/settings', label: 'Settings', icon: 'settings', mobile: false, group: 'Admin', roles: ['admin'] },
 ];
 

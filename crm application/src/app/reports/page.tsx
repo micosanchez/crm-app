@@ -113,9 +113,12 @@ export default async function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="panel-label">Reports</p>
-        <h1 className="text-2xl">Business intelligence</h1>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="panel-label">Reports</p>
+          <h1 className="text-2xl">Business intelligence</h1>
+        </div>
+        <Link href="/reports/sources" className="btn-ghost">Lead sources &amp; reviews</Link>
       </div>
 
       <Metrics />

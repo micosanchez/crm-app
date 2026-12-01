@@ -18,6 +18,7 @@ export const flags = {
   inbox: on(process.env.NEXT_PUBLIC_FF_INBOX),             // two-way text inbox (needs migrations 0067-0068 + FF_QUO_INBOX)
   booking: on(process.env.NEXT_PUBLIC_FF_BOOKING),         // customer picks a job slot after accepting a quote (needs 0069)
   automations: on(process.env.NEXT_PUBLIC_FF_AUTOMATIONS), // Settings > Automations screen (needs 0069)
+  emailInbox: on(process.env.NEXT_PUBLIC_FF_EMAIL_INBOX),  // Settings > Email inbox (Gmail script setup); mail itself needs FF_EMAIL_INBOX + 0070
 } as const;
 
 /** Server-only gates (never exposed to the client bundle). */

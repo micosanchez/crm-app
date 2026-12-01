@@ -49,6 +49,9 @@
 #   FF_AUTOMATIONS=1           (run the stage automation rules; each rule is also off until switched on in Settings > Automations)
 #   NEXT_PUBLIC_FF_AUTOMATIONS=1 (show Settings > Automations)
 #   NEXT_PUBLIC_FF_BOOKING=1   (customers pick a job time at /book/<quote token> after accepting; hours in app_settings.booking_slots)
+#   Phase 3 (needs migration 0070):
+#   FF_EMAIL_INBOX=1           (accept business Gmail at /api/webhooks/email from the Gmail sync script; token lives in app_settings.email_ingest_token)
+#   NEXT_PUBLIC_FF_EMAIL_INBOX=1 (show Settings > Email inbox, which has the script to paste into script.google.com)
 #   NOTIFY_FROM                (optional — set after verifying a domain in Resend)
 #   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (Rentals: test keys until Stage 11 passes)
 #   NETLIFY_FORM_WEBHOOK_SECRET (random string — must match the "JWS secret token" on the website's

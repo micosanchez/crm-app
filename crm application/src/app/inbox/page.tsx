@@ -7,7 +7,8 @@ import ReplyBox from './ReplyBox';
 export const dynamic = 'force-dynamic';
 
 type Msg = {
-  id: string; phone: string | null; channel: string; direction: 'inbound' | 'outbound'; body: string;
+  id: string; phone: string | null; email: string | null; subject: string | null; meta: { name?: string | null } | null;
+  channel: string; direction: 'inbound' | 'outbound'; body: string;
   created_at: string; read_at: string | null; customer_id: string | null; lead_id: string | null;
   customers: { name: string | null } | null; leads: { name: string | null } | null;
 };
@@ -16,39 +17,44 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-US', {
   timeZone: 'America/Detroit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
 });
 
-/** Two-way text inbox: everything in and out of the Quo business line, grouped by person. */
+/** Inbox: texts and missed calls on the Quo line plus business email, grouped by person (phone, else email address). */
 export default async function InboxPage({ searchParams }: { searchParams: { p?: string } }) {
   await requireStaff();
   const supabase = createClient();
   const { data, error } = await supabase
     .from('messages')
-    .select('id, phone, channel, direction, body, created_at, read_at, customer_id, lead_id, customers(name), leads(name)')
-    .not('phone', 'is', null)
+    .select('id, phone, email, subject, meta, channel, direction, body, created_at, read_at, customer_id, lead_id, customers(name), leads(name)')
+    .or('phone.not.is.null,email.not.is.null')
     .order('created_at', { ascending: false })
     .limit(500);
 
   if (error) {
-    return <div className="card text-sm">The inbox isn&apos;t ready yet ({error.message}). It needs database update 0067.</div>;
+    return <div className="card text-sm">The inbox isn&apos;t ready yet ({error.message}). It needs database updates 0067 and 0070.</div>;
   }
 
   // shortcut: newest 500 messages only; page by date once the line gets busy.
   const threads = new Map<string, Msg[]>();
   for (const m of (data ?? []) as unknown as Msg[]) {
-    if (!threads.has(m.phone!)) threads.set(m.phone!, []);
-    threads.get(m.phone!)!.push(m);
+    const key = m.phone ?? `email:${m.email}`;
+    if (!threads.has(key)) threads.set(key, []);
+    threads.get(key)!.push(m);
   }
   const list = Array.from(threads.entries());
   const active = searchParams.p && threads.has(searchParams.p) ? searchParams.p : list[0]?.[0];
   const convo = active ? [...threads.get(active)!].reverse() : [];
-  const nameOf = (ms: Msg[]) => ms.find((m) => m.customers?.name)?.customers?.name ?? ms.find((m) => m.leads?.name)?.leads?.name ?? null;
+  const nameOf = (ms: Msg[]) => ms.find((m) => m.customers?.name)?.customers?.name ?? ms.find((m) => m.leads?.name)?.leads?.name
+    ?? ms.find((m) => m.meta?.name)?.meta?.name ?? null;
+  const label = (key: string) => key.startsWith('email:') ? key.slice(6) : formatPhone(key);
   const head = convo[convo.length - 1];
+  const lastEmail = [...convo].reverse().find((m) => m.channel === 'email' && m.email);
+  const mailto = lastEmail ? `mailto:${lastEmail.email}?subject=${encodeURIComponent(/^re:/i.test(lastEmail.subject ?? '') ? lastEmail.subject! : `Re: ${lastEmail.subject ?? ''}`)}` : null;
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Inbox</h1>
       {list.length === 0 ? (
         <div className="card text-sm" style={{ color: 'var(--text-tertiary)' }}>
-          No texts or missed calls yet. They show up here as soon as the business line receives them.
+          No texts, missed calls or emails yet. They show up here as soon as they come in.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-[300px_1fr]">
@@ -62,12 +68,12 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
                     className="block px-4 py-3 transition-colors duration-150 hover:bg-[var(--surface-secondary)]"
                     style={phone === active ? { background: 'var(--surface-secondary)' } : undefined}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`truncate text-sm ${unread ? 'font-semibold' : 'font-medium'}`}>{nameOf(ms) ?? formatPhone(phone)}</span>
+                      <span className={`truncate text-sm ${unread ? 'font-semibold' : 'font-medium'}`}>{nameOf(ms) ?? label(phone)}</span>
                       <span className="shrink-0 text-xs" style={{ color: 'var(--text-muted)' }}>{when(last.created_at)}</span>
                     </div>
                     <div className="mt-0.5 flex items-center gap-2">
                       <span className="truncate text-xs" style={{ color: 'var(--text-tertiary)' }}>
-                        {last.direction === 'outbound' ? 'You: ' : ''}{last.body}
+                        {last.direction === 'outbound' ? 'You: ' : ''}{last.channel === 'email' ? `✉ ${last.subject ?? last.body}` : last.body}
                       </span>
                       {unread > 0 && <span className="ml-auto shrink-0 rounded-full px-1.5 text-[11px] font-semibold text-white" style={{ background: 'var(--brand-accent)' }}>{unread}</span>}
                     </div>
@@ -82,11 +88,14 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
               <header className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
                 <div>
                   <Link href="/inbox" className="mr-2 text-sm md:hidden" style={{ color: 'var(--brand-text)' }}>&larr;</Link>
-                  <span className="font-semibold">{nameOf(convo) ?? formatPhone(active)}</span>
-                  <span className="ml-2 text-xs" style={{ color: 'var(--text-muted)' }}>{formatPhone(active)}</span>
+                  <span className="font-semibold">{nameOf(convo) ?? label(active)}</span>
+                  <span className="ml-2 text-xs" style={{ color: 'var(--text-muted)' }}>{label(active)}</span>
                 </div>
-                {head?.customer_id ? <Link className="btn-ghost" href={`/customers/${head.customer_id}`}>Customer</Link>
-                  : head?.lead_id ? <Link className="btn-ghost" href="/leads">Lead</Link> : null}
+                <div className="flex gap-2">
+                  {mailto && <a className="btn-ghost" href={mailto}>Email back</a>}
+                  {head?.customer_id ? <Link className="btn-ghost" href={`/customers/${head.customer_id}`}>Customer</Link>
+                    : head?.lead_id ? <Link className="btn-ghost" href="/leads">Lead</Link> : null}
+                </div>
               </header>
               <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
                 {convo.map((m) => m.channel === 'call' ? (
@@ -94,12 +103,13 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
                 ) : (
                   <div key={m.id} className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.direction === 'outbound' ? 'self-end text-white' : 'self-start'}`}
                     style={m.direction === 'outbound' ? { background: 'var(--brand-secondary)' } : { background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}>
+                    {m.channel === 'email' && <p className="mb-1 text-xs font-semibold opacity-80">✉ {m.subject || 'Email'}</p>}
                     <p className="whitespace-pre-wrap">{m.body}</p>
                     <p className="mt-1 text-[10px] opacity-70">{when(m.created_at)}</p>
                   </div>
                 ))}
               </div>
-              <ReplyBox phone={active} unreadIds={convo.filter((m) => m.direction === 'inbound' && !m.read_at).map((m) => m.id)} />
+              <ReplyBox phone={active.startsWith('email:') ? null : active} unreadIds={convo.filter((m) => m.direction === 'inbound' && !m.read_at).map((m) => m.id)} />
             </section>
           )}
         </div>
