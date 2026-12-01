@@ -205,11 +205,11 @@ export interface TemplateVars {
   first_name?: string;
   link?: string;
   quote_number?: string | number;
-  total?: string;
   business?: string;
 }
 
-const BUSINESS = 'Sanchez Junk & Haul';
+// Customer texts never carry a price (it lives behind the link) and always use the full name with "Co."
+const BUSINESS = 'Sanchez Junk & Haul Co.';
 
 /**
  * Defaults. Every one of these signs off with the business name, because the
@@ -223,7 +223,7 @@ export const TEMPLATES: Record<TemplateKey, (v: TemplateVars) => string> = {
     `Hi${v.first_name ? ` ${v.first_name}` : ''}, this is ${v.business ?? BUSINESS}. Got your request. We'll have a price back to you shortly. Reply here with any questions.`,
 
   quote_link: (v) =>
-    `Hi${v.first_name ? ` ${v.first_name}` : ''}, your estimate${v.quote_number ? ` #${v.quote_number}` : ''} from ${v.business ?? BUSINESS} is ready${v.total ? ` at ${v.total}` : ''}. View and approve it here: ${v.link}`,
+    `Hi${v.first_name ? ` ${v.first_name}` : ''}, your estimate${v.quote_number ? ` #${v.quote_number}` : ''} from ${v.business ?? BUSINESS} is ready. View and approve it here: ${v.link}`,
 
   quote_followup: (v) =>
     `Hi${v.first_name ? ` ${v.first_name}` : ''}, checking in on your estimate${v.quote_number ? ` #${v.quote_number}` : ''} from ${v.business ?? BUSINESS}. Still want it done? ${v.link}`,
