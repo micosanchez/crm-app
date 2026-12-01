@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { sendText, renderTemplate } from '@/lib/quo';
 import { toE164 } from '@/lib/requests';
 import { APP_URL } from '@/lib/notify';
+import { ensureQuoWebhooks } from '@/lib/quoSetup';
 import { dueQuoteFollowUps, dueReviewRequests, firstName, FOLLOW_UP_WINDOW_DAYS, REVIEW_WINDOW_DAYS } from '@/lib/followUps';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,7 @@ const one = <T,>(x: T | T[] | null): T | null => (Array.isArray(x) ? x[0] ?? nul
 
 /**
  * Hourly (netlify/functions/follow-up-cron.mjs). Each part runs only when its flag is on:
+ *  - FF_QUO_INBOX: connect the Quo webhook for the inbox (src/lib/quoSetup.ts).
  *  - FF_QUOTE_FOLLOWUPS: text sent-but-undecided quotes at 2 and 5 days (quote_followup template, no price).
  *  - FF_REVIEW_REQUESTS + GOOGLE_REVIEW_URL: text a Google review link the day after a job is completed.
  * Every send goes through sendText's automated guardrails (8am–8pm, opt-outs, 48h cooldown, daily cap).
@@ -29,6 +31,19 @@ export async function POST(req: NextRequest) {
   if (!admin) return NextResponse.json({ skipped: 'SUPABASE_SERVICE_ROLE_KEY not set' });
   const now = new Date();
   const out: Record<string, unknown> = {};
+
+  /* ---------- Quo inbox connection (creates our webhook, later retires the old auto-reply one) ---------- */
+  if (on(process.env.FF_QUO_INBOX) && process.env.QUO_API_KEY) {
+    try {
+      const r = await ensureQuoWebhooks(admin, APP_URL);
+      out.quo = r;
+      await admin.from('integration_runs').insert({ source: 'quo', status: 'ok', finished_at: new Date().toISOString(), notes: JSON.stringify(r).slice(0, 4000) });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      out.quo = { error: msg };
+      await admin.from('integration_runs').insert({ source: 'quo', status: 'error', finished_at: new Date().toISOString(), errors: [msg] });
+    }
+  } else out.quo = 'off (FF_QUO_INBOX)';
 
   /* ---------- Quote follow-ups ---------- */
   if (on(process.env.FF_QUOTE_FOLLOWUPS)) {

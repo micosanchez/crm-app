@@ -40,7 +40,7 @@
 #   RESEND_API_KEY, NOTIFY_EMAIL (email sending)
 #   CRON_SECRET                (any random string — protects /api/cron/notifications)
 #   LEAD_ALERT_PHONE           (the cell that gets speed-to-lead texts; alerts are off until set)
-#   QUO_WEBHOOK_SECRET         (signing key of the Quo webhook → /api/webhooks/quo; inbox + missed calls off until set)
+#   FF_QUO_INBOX=1             (hourly cron creates the Quo webhook for /api/webhooks/quo and stores its key; needs QUO_API_KEY + migration 0068)
 #   FF_MISSED_CALL_TEXT=1      (text back missed callers)
 #   FF_QUOTE_FOLLOWUPS=1       (auto-nudge sent quotes at 2 and 5 days)
 #   FF_REVIEW_REQUESTS=1, GOOGLE_REVIEW_URL (review link texted the day after a job is completed)

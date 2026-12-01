@@ -10,22 +10,25 @@ const on = (v: string | undefined) => v === '1' || v === 'true';
 const MISSED_CALL_REPEAT_HOURS = 2; // one text-back per caller per 2 hours, however many times they ring
 
 /**
- * Quo webhook: message.received, message.delivered, call.completed.
+ * Quo webhook (created by src/lib/quoSetup.ts): message.received, message.delivered, call.completed.
+ * Replaces the old sjhc-auto-reply Worker's lead work, without its auto-reply:
  * - Every text in or out lands in `messages`, so the CRM inbox shows the whole conversation.
- * - A missed call from an unknown number becomes a lead (texts already do, via the sjhc-auto-reply Worker).
- * - STOP / START mirror into sms_opt_outs.
- * - Missed calls get a text-back when FF_MISSED_CALL_TEXT is on.
- * Needs QUO_WEBHOOK_SECRET (the webhook's signing key from Quo) and SUPABASE_SERVICE_ROLE_KEY.
+ * - A text or missed call from a number that isn't a customer opens or extends a lead (upsert_lead_from_message).
+ * - A reply from the business line stamps the lead as answered (mark_lead_responded), so speed-to-lead alerts stop.
+ * - STOP / START mirror into sms_opt_outs. Missed calls get a text-back only when FF_MISSED_CALL_TEXT is on.
  */
 export async function POST(req: NextRequest) {
-  const secret = process.env.QUO_WEBHOOK_SECRET;
-  if (!secret) return NextResponse.json({ skipped: 'QUO_WEBHOOK_SECRET not set' }, { status: 503 });
-  const raw = await req.text();
-  const sig = req.headers.get('openphone-signature') ?? req.headers.get('quo-signature');
-  if (!verifySignature(raw, sig, secret)) return NextResponse.json({ error: 'bad signature' }, { status: 401 });
-
   const admin = createAdminClient();
   if (!admin) return NextResponse.json({ skipped: 'SUPABASE_SERVICE_ROLE_KEY not set' }, { status: 503 });
+  const { data: hooks } = await admin.from('quo_webhooks').select('key');
+  const keys = (hooks ?? []).map((h) => h.key as string);
+  if (!keys.length) return NextResponse.json({ skipped: 'no Quo webhook connected yet' }, { status: 503 });
+
+  const raw = await req.text();
+  const ok = verifySignature(raw, {
+    id: req.headers.get('webhook-id'), timestamp: req.headers.get('webhook-timestamp'), signature: req.headers.get('webhook-signature'),
+  }, keys);
+  if (!ok) return NextResponse.json({ error: 'bad signature' }, { status: 401 });
 
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return NextResponse.json({ error: 'bad json' }, { status: 400 }); }
@@ -39,11 +42,11 @@ export async function POST(req: NextRequest) {
   const who = await matchContact(admin, ev.phone);
   const inbound = ev.kind === 'missed_call' || ev.direction === 'inbound';
   let leadId = who.leadId;
-  // Texts: the existing sjhc-auto-reply Worker already upserts the lead and stamps first response.
-  // Missed calls: same DB function, keyed by the call id, so a repeat delivery (or the Worker) can't double it.
-  if (ev.kind === 'missed_call' && !who.customerId) {
+  if (inbound && !who.customerId) {
     const { data } = await admin.rpc('upsert_lead_from_message', {
-      p_phone: ev.phone, p_body: 'Missed call', p_external_source: 'quo_call', p_external_id: ev.id, p_channel: 'phone_call',
+      p_phone: ev.phone,
+      p_body: ev.kind === 'missed_call' ? (ev.voicemail ? 'Missed call (left a voicemail)' : 'Missed call') : ev.body,
+      p_external_source: 'quo', p_external_id: ev.id, p_channel: ev.kind === 'missed_call' ? 'phone_call' : 'text',
     });
     leadId = (data as { lead_id?: string } | null)?.lead_id ?? leadId;
   }
@@ -52,7 +55,7 @@ export async function POST(req: NextRequest) {
     provider_id: ev.id,
     channel: ev.kind === 'missed_call' ? 'call' : 'sms',
     direction: inbound ? 'inbound' : 'outbound',
-    body: ev.kind === 'missed_call' ? 'Missed call' : ev.body,
+    body: ev.kind === 'missed_call' ? (ev.voicemail ? 'Missed call · left a voicemail' : 'Missed call') : ev.body,
     status: inbound ? 'received' : 'delivered',
     phone: ev.phone,
     customer_id: who.customerId,
@@ -64,6 +67,8 @@ export async function POST(req: NextRequest) {
     if (insErr.code === '23505') return NextResponse.json({ duplicate: true });
     return NextResponse.json({ error: insErr.message }, { status: 500 }); // Quo retries
   }
+
+  if (!inbound) await admin.rpc('mark_lead_responded', { p_phone: ev.phone, p_at: ev.at });
 
   if (ev.kind === 'message' && inbound) {
     const kw = optKeyword(ev.body);
