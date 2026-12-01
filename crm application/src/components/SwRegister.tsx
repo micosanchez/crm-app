@@ -27,6 +27,10 @@ export default function SwRegister() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
+    // Opening the app clears the red badge on its Home Screen icon.
+    const clearBadge = () => { if (document.visibilityState === 'visible') (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {}); };
+    clearBadge();
+    document.addEventListener('visibilitychange', clearBadge);
     setOnline(navigator.onLine);
     const on = () => setOnline(true);
     const off = () => setOnline(false);
@@ -51,6 +55,7 @@ export default function SwRegister() {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
       window.removeEventListener(SYNC_EVENT, onSync);
+      document.removeEventListener('visibilitychange', clearBadge);
       cleanup();
     };
   }, [router]);

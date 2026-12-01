@@ -20,6 +20,7 @@ export const flags = {
   automations: on(process.env.NEXT_PUBLIC_FF_AUTOMATIONS), // Settings > Automations screen (needs 0069)
   emailInbox: on(process.env.NEXT_PUBLIC_FF_EMAIL_INBOX),  // Settings > Email inbox (Gmail script setup); mail itself needs FF_EMAIL_INBOX + 0070
   metaInbox: on(process.env.NEXT_PUBLIC_FF_META_INBOX),    // Facebook/Instagram DMs in the inbox + Settings > Facebook & Instagram (needs 0071; webhook needs FF_META_INBOX)
+  push: on(process.env.NEXT_PUBLIC_FF_PUSH),               // Settings > Notifications (phone push); sending needs FF_PUSH + 0072
 } as const;
 
 /** Server-only gates (never exposed to the client bundle). */

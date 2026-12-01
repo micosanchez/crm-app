@@ -92,6 +92,13 @@ export async function sendText(args: SendTextArgs): Promise<SendTextResult> {
   const event = args.event ?? 'sms';
   const admin = createAdminClient(); // null → still send, just can't log
 
+  // Alerts to Mico's own phone also go to the installed app as a push (only when FF_PUSH is on).
+  if ([process.env.LEAD_ALERT_PHONE, process.env.OWNER_PHONE].some((p) => p && toE164(p) === to)) {
+    await import('@/lib/push').then((m) => m.sendPush({
+      title: 'Sanchez Junk & Haul Co.', body: m.cleanBody(content), url: m.pathFrom(content), tag: event,
+    })).catch(() => null);
+  }
+
   /* ---------- Guardrails (automated sends only) ---------- */
   if (args.automated) {
     const hour = detroitHour();

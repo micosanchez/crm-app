@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendText, renderTemplate, QUO_FROM } from '@/lib/quo';
 import { verifySignature, parseEvent, optKeyword, e164 } from '@/lib/quoWebhook';
+import { sendPush } from '@/lib/push';
+import { formatPhone } from '@/lib/requests';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +44,7 @@ export async function POST(req: NextRequest) {
   const who = await matchContact(admin, ev.phone);
   const inbound = ev.kind === 'missed_call' || ev.direction === 'inbound';
   let leadId = who.leadId;
+  const newLead = inbound && !who.customerId && !who.leadId;
   if (inbound && !who.customerId) {
     const { data } = await admin.rpc('upsert_lead_from_message', {
       p_phone: ev.phone,
@@ -76,6 +79,16 @@ export async function POST(req: NextRequest) {
     if (kw === 'start') await admin.from('sms_opt_outs').delete().eq('phone', ev.phone);
   }
 
+  if (inbound) {
+    const from = who.name || formatPhone(ev.phone);
+    const missed = ev.kind === 'missed_call';
+    await sendPush({
+      title: missed ? `Missed call from ${from}` : newLead ? `New lead: ${from}` : `Text from ${from}`,
+      body: missed ? (ev.voicemail ? 'They left a voicemail.' : 'No voicemail.') : (ev.body || '(photo)').slice(0, 180),
+      url: `/inbox?p=${encodeURIComponent(ev.phone)}`, tag: `msg-${ev.phone}`,
+    });
+  }
+
   let textBack: unknown = null;
   if (ev.kind === 'missed_call' && on(process.env.FF_MISSED_CALL_TEXT)) {
     const since = new Date(Date.now() - MISSED_CALL_REPEAT_HOURS * 3600e3).toISOString();
@@ -97,11 +110,14 @@ export async function POST(req: NextRequest) {
 async function matchContact(admin: SupabaseClient, phone: string) {
   const last4 = `%${phone.slice(-4)}`;
   const [{ data: custs }, { data: leads }] = await Promise.all([
-    admin.from('customers').select('id, phone').ilike('phone', last4).is('deleted_at', null).limit(50),
-    admin.from('leads').select('id, phone, status').ilike('phone', last4).is('deleted_at', null)
+    admin.from('customers').select('id, name, phone').ilike('phone', last4).is('deleted_at', null).limit(50),
+    admin.from('leads').select('id, name, phone, status').ilike('phone', last4).is('deleted_at', null)
       .order('created_at', { ascending: false }).limit(50),
   ]);
   const customer = (custs ?? []).find((c) => e164(c.phone) === phone);
   const lead = (leads ?? []).find((l) => e164(l.phone) === phone);
-  return { customerId: (customer?.id as string | undefined) ?? null, leadId: (lead?.id as string | undefined) ?? null };
+  return {
+    customerId: (customer?.id as string | undefined) ?? null, leadId: (lead?.id as string | undefined) ?? null,
+    name: ((customer?.name ?? lead?.name) as string | undefined)?.trim() || null,
+  };
 }

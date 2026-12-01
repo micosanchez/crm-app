@@ -1,5 +1,5 @@
-/* Fieldtrack CRM service worker: offline shell cache + background sync trigger */
-const CACHE = 'fieldtrack-v2';
+/* Fieldtrack CRM service worker: offline shell cache, background sync trigger, push notifications */
+const CACHE = 'fieldtrack-v3';
 const SHELL = ['/', '/field', '/offline'];
 
 self.addEventListener('install', (e) => {
@@ -45,4 +45,36 @@ self.addEventListener('sync', (e) => {
       )
     );
   }
+});
+
+// Push from the CRM (src/lib/push.ts): { title, body, url, tag, badge }
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  const show = self.registration.showNotification(d.title || 'SJHC Command Center', {
+    body: d.body || '',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    data: { url: d.url || '/' },
+  });
+  const badge = typeof d.badge === 'number' && self.navigator.setAppBadge
+    ? (d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge()).catch(() => {})
+    : Promise.resolve();
+  e.waitUntil(Promise.all([show, badge]));
+});
+
+// Tap a notification: focus the open app on that page, or open it.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ('focus' in c) { if ('navigate' in c) c.navigate(url).catch(() => {}); return c.focus(); }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
 });
