@@ -61,6 +61,13 @@ export async function sendNotification(args: SendArgs): Promise<SendResult> {
     }
   }
 
+  // Owner alerts also go to the installed app as a push (only when FF_PUSH is on).
+  if (process.env.NOTIFY_EMAIL && args.to.toLowerCase() === process.env.NOTIFY_EMAIL.toLowerCase()) {
+    await import('@/lib/push').then((m) => m.sendPush({
+      title: args.subject, body: m.cleanBody(args.text), url: m.pathFrom(args.text), tag: args.entityId ?? args.event,
+    })).catch(() => null);
+  }
+
   let ok = false;
   let errText: string | undefined;
   try {

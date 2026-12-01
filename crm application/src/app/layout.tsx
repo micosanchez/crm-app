@@ -13,6 +13,8 @@ export const metadata: Metadata = {
   title: 'SJHC Command Center',
   description: 'Sanchez Junk & Haul Co. — Remove. Refresh. Reclaim.',
   manifest: '/manifest.json',
+  icons: { apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'SJHC', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

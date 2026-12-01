@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "check": "node --experimental-strip-types scripts/check-website-lead.mjs && node --experimental-strip-types scripts/check-money.mjs && node --experimental-strip-types scripts/check-meta-capi.mjs && node --experimental-strip-types scripts/check-rental-templates.mjs && node --experimental-strip-types scripts/check-lead-alerts.mjs && node --experimental-strip-types scripts/check-quo-webhook.mjs && node --experimental-strip-types scripts/check-phase2.mjs && node --experimental-strip-types scripts/check-phase3.mjs && node --experimental-strip-types scripts/check-phase4.mjs"
+    "check": "node --experimental-strip-types scripts/check-website-lead.mjs && node --experimental-strip-types scripts/check-money.mjs && node --experimental-strip-types scripts/check-meta-capi.mjs && node --experimental-strip-types scripts/check-rental-templates.mjs && node --experimental-strip-types scripts/check-lead-alerts.mjs && node --experimental-strip-types scripts/check-quo-webhook.mjs && node --experimental-strip-types scripts/check-phase2.mjs && node --experimental-strip-types scripts/check-phase3.mjs && node --experimental-strip-types scripts/check-phase4.mjs && node --experimental-strip-types scripts/check-push.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",
@@ -17,13 +17,15 @@
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
+    "@types/web-push": "^3.6.4",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",

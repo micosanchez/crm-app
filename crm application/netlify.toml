@@ -55,6 +55,8 @@
 #   Phase 4 (needs migration 0071 and a Meta app with Messenger + Instagram messaging):
 #   FF_META_INBOX=1            (accept Facebook/Instagram DMs at /api/webhooks/meta; verify token in app_settings.meta_verify_token)
 #   NEXT_PUBLIC_FF_META_INBOX=1 (DMs in the Inbox + Settings > Facebook & Instagram)
+#   FF_PUSH=1                  (send phone push alerts to installed apps; needs migration 0072)
+#   NEXT_PUBLIC_FF_PUSH=1      (Settings > Notifications, where each phone turns alerts on)
 #   META_APP_SECRET            (Meta app > App settings > Basic; checks webhook signatures)
 #   META_PAGE_TOKEN            (long-lived Page access token with pages_messaging + instagram_manage_messages; names and replies)
 #   NOTIFY_FROM                (optional — set after verifying a domain in Resend)
