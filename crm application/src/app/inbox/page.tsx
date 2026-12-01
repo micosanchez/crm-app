@@ -2,12 +2,14 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { requireStaff } from '@/lib/auth';
 import { formatPhone } from '@/lib/requests';
+import { flags } from '@/lib/flags';
+import { socialKey, parseSocialKey, type SocialChannel } from '@/lib/metaInbox';
 import ReplyBox from './ReplyBox';
 
 export const dynamic = 'force-dynamic';
 
 type Msg = {
-  id: string; phone: string | null; email: string | null; subject: string | null; meta: { name?: string | null } | null;
+  id: string; phone: string | null; email: string | null; social_id?: string | null; subject: string | null; meta: { name?: string | null } | null;
   channel: string; direction: 'inbound' | 'outbound'; body: string;
   created_at: string; read_at: string | null; customer_id: string | null; lead_id: string | null;
   customers: { name: string | null } | null; leads: { name: string | null } | null;
@@ -17,25 +19,25 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-US', {
   timeZone: 'America/Detroit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
 });
 
-/** Inbox: texts and missed calls on the Quo line plus business email, grouped by person (phone, else email address). */
+/** Inbox: texts and missed calls on the Quo line, business email and Facebook/Instagram DMs, grouped by person (phone, else email, else DM sender). */
 export default async function InboxPage({ searchParams }: { searchParams: { p?: string } }) {
   await requireStaff();
   const supabase = createClient();
   const { data, error } = await supabase
     .from('messages')
-    .select('id, phone, email, subject, meta, channel, direction, body, created_at, read_at, customer_id, lead_id, customers(name), leads(name)')
-    .or('phone.not.is.null,email.not.is.null')
+    .select(`id, phone, email, subject, meta, channel, direction, body, created_at, read_at, customer_id, lead_id, customers(name), leads(name)${flags.metaInbox ? ', social_id' : ''}`)
+    .or(flags.metaInbox ? 'phone.not.is.null,email.not.is.null,social_id.not.is.null' : 'phone.not.is.null,email.not.is.null')
     .order('created_at', { ascending: false })
     .limit(500);
 
   if (error) {
-    return <div className="card text-sm">The inbox isn&apos;t ready yet ({error.message}). It needs database updates 0067 and 0070.</div>;
+    return <div className="card text-sm">The inbox isn&apos;t ready yet ({error.message}). It needs database updates 0067, 0070 and (for Facebook and Instagram) 0071.</div>;
   }
 
   // shortcut: newest 500 messages only; page by date once the line gets busy.
   const threads = new Map<string, Msg[]>();
   for (const m of (data ?? []) as unknown as Msg[]) {
-    const key = m.phone ?? `email:${m.email}`;
+    const key = m.phone ?? (m.email ? `email:${m.email}` : socialKey(m.channel as SocialChannel, m.social_id!));
     if (!threads.has(key)) threads.set(key, []);
     threads.get(key)!.push(m);
   }
@@ -44,7 +46,8 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
   const convo = active ? [...threads.get(active)!].reverse() : [];
   const nameOf = (ms: Msg[]) => ms.find((m) => m.customers?.name)?.customers?.name ?? ms.find((m) => m.leads?.name)?.leads?.name
     ?? ms.find((m) => m.meta?.name)?.meta?.name ?? null;
-  const label = (key: string) => key.startsWith('email:') ? key.slice(6) : formatPhone(key);
+  const label = (key: string) => key.startsWith('email:') ? key.slice(6)
+    : parseSocialKey(key) ? `${parseSocialKey(key)!.channel === 'facebook' ? 'Facebook' : 'Instagram'} message` : formatPhone(key);
   const head = convo[convo.length - 1];
   const lastEmail = [...convo].reverse().find((m) => m.channel === 'email' && m.email);
   const mailto = lastEmail ? `mailto:${lastEmail.email}?subject=${encodeURIComponent(/^re:/i.test(lastEmail.subject ?? '') ? lastEmail.subject! : `Re: ${lastEmail.subject ?? ''}`)}` : null;
@@ -104,12 +107,13 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
                   <div key={m.id} className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.direction === 'outbound' ? 'self-end text-white' : 'self-start'}`}
                     style={m.direction === 'outbound' ? { background: 'var(--brand-secondary)' } : { background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}>
                     {m.channel === 'email' && <p className="mb-1 text-xs font-semibold opacity-80">✉ {m.subject || 'Email'}</p>}
+                    {(m.channel === 'facebook' || m.channel === 'instagram') && <p className="mb-1 text-xs font-semibold opacity-80">{m.channel === 'facebook' ? 'Facebook' : 'Instagram'}</p>}
                     <p className="whitespace-pre-wrap">{m.body}</p>
                     <p className="mt-1 text-[10px] opacity-70">{when(m.created_at)}</p>
                   </div>
                 ))}
               </div>
-              <ReplyBox phone={active.startsWith('email:') ? null : active} unreadIds={convo.filter((m) => m.direction === 'inbound' && !m.read_at).map((m) => m.id)} />
+              <ReplyBox thread={active} unreadIds={convo.filter((m) => m.direction === 'inbound' && !m.read_at).map((m) => m.id)} />
             </section>
           )}
         </div>
