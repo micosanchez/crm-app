@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { mutate } from '@/lib/offline/sync';
 import { SERVICE_TYPES, type Customer, type JobServiceType } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 /** One-tap repeat booking — creates a job pre-filled from the customer.
  *  Goes through the offline queue like every other create, so it still works
@@ -26,7 +27,7 @@ export default function BookAgainButton({ customer }: { customer: Customer }) {
       },
     });
     setBusy(false);
-    if (res.status === 'failed') { alert(`Couldn't create job: ${res.error}`); return; }
+    if (res.status === 'failed') { toast(`Couldn't create job: ${res.error}`); return; }
     setPicking(false);
     router.refresh(); // new job appears in this customer's job list (or syncs when back online)
   }

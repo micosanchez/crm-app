@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { UserProfile, UserRole } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 const ROLES: UserRole[] = ['admin', 'dispatcher', 'technician'];
 const ROLE_COLORS: Record<UserRole, string> = {
@@ -24,7 +25,7 @@ export default function TeamList({ members: initial, isAdmin, myId }: {
     const supabase = createClient();
     const { error } = await supabase.from('users').update(patch).eq('id', id);
     if (error) {
-      alert(`Could not update: ${error.message}`);
+      toast(`Could not update: ${error.message}`);
       setMembers(initial);
     }
     setBusy(null);

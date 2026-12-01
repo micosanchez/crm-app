@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/client';
 import SignaturePad from '@/components/SignaturePad';
 import { flags } from '@/lib/flags';
 import EstimateDocument, { BIZ, DOC_CSS, money, ymdLong, resolveBiz, type Doc } from '@/components/EstimateDocument';
+import { toast } from '@/components/Feedback';
 
 function notify(payload: Record<string, unknown>) {
   fetch('/api/notify', {
@@ -58,9 +59,9 @@ export default function SignClient({ kind, token }: { kind: 'estimate' | 'invoic
       });
       const data = await res.json();
       if (res.ok && data.url) { window.location.href = data.url; return; }
-      alert(data.error ?? 'Online payment is not available right now — please use the payment instructions above.');
+      toast(data.error ?? 'Online payment is not available right now — please use the payment instructions above.');
     } catch {
-      alert('Could not start the payment — please check your connection and try again.');
+      toast('Could not start the payment — please check your connection and try again.');
     }
     setPayBusy(false);
   }

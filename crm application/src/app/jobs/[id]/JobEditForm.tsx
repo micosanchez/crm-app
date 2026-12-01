@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { mutate } from '@/lib/offline/sync';
 import { LEAD_SOURCES, SERVICE_TYPES, type Job, type JobServiceType, type ServiceType } from '@/lib/types';
+import { confirmDialog } from '@/components/Feedback';
 
 function toLocalInput(iso: string | null): string {
   if (!iso) return '';
@@ -55,7 +56,7 @@ export default function JobEditForm({ job }: { job: Job }) {
         return start < oEnd && end > oStart;
       });
       if (conflicts.length > 0) {
-        const ok = confirm(`Schedule conflict: overlaps "${conflicts[0].title}" (${new Date(conflicts[0].scheduled_start!).toLocaleString()}). Book anyway?`);
+        const ok = await confirmDialog(`Schedule conflict: overlaps "${conflicts[0].title}" (${new Date(conflicts[0].scheduled_start!).toLocaleString()}). Book anyway?`);
         if (!ok) { setBusy(false); return; }
       }
     }

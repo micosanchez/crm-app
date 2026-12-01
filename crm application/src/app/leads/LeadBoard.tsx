@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { mutate } from '@/lib/offline/sync';
 import { LEAD_PIPELINE, LEAD_SOURCES, type Lead, type LeadStatus, type LeadSource, type ServiceType } from '@/lib/types';
+import { toast, promptDialog } from '@/components/Feedback';
 
 const LABELS: Record<LeadStatus, string> = {
   new: 'New', contacted: 'Contacted', estimate_sent: 'Estimate sent',
@@ -22,7 +23,7 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
   async function createEstimate(l: Lead) {
     // Multi-step (customer → estimate → link); opens the new estimate, so needs connectivity.
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      alert('Creating an estimate needs a connection. Reconnect and try again.');
+      toast('Creating an estimate needs a connection. Reconnect and try again.');
       return;
     }
     setBusy(true);
@@ -34,17 +35,17 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
         .insert({ name: l.name, phone: l.phone, address: l.address, lead_source: l.source })
         .select()
         .single();
-      if (custErr) { setBusy(false); alert(`Couldn't create customer: ${custErr.message}`); return; }
+      if (custErr) { setBusy(false); toast(`Couldn't create customer: ${custErr.message}`); return; }
       customerId = customer?.id ?? null;
       if (customerId) await supabase.from('leads').update({ customer_id: customerId }).eq('id', l.id);
     }
-    if (!customerId) { setBusy(false); alert('Could not create customer for this lead.'); return; }
+    if (!customerId) { setBusy(false); toast('Could not create customer for this lead.'); return; }
     const { data: estimate, error: estErr } = await supabase
       .from('estimates')
       .insert({ customer_id: customerId, lead_id: l.id, notes: l.notes })
       .select()
       .single();
-    if (estErr) { setBusy(false); alert(`Couldn't create estimate: ${estErr.message}`); return; }
+    if (estErr) { setBusy(false); toast(`Couldn't create estimate: ${estErr.message}`); return; }
     await supabase.from('leads').update({ status: 'estimate_sent' }).eq('id', l.id);
     setBusy(false);
     if (estimate) router.push(`/estimates/${estimate.id}`);
@@ -68,7 +69,7 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
 
     let reasonLost: string | null = null;
     if (status === 'lost') {
-      reasonLost = prompt('Why was this lead lost? (price / timing / competitor / no response / other)') || null;
+      reasonLost = await promptDialog('Why was this lead lost? (price / timing / competitor / no response / other)') || null;
     }
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, status } : l)));
 
@@ -78,7 +79,7 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
       if (lead && !lead.customer_id) {
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
           revert();
-          alert('Marking a lead won creates a customer — you need to be online for this.');
+          toast('Marking a lead won creates a customer — you need to be online for this.');
           return;
         }
         const supabase = createClient();
@@ -87,7 +88,7 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
           .insert({ name: lead.name, phone: lead.phone, address: lead.address, lead_source: lead.source })
           .select()
           .single();
-        if (custErr) { revert(); alert(`Couldn't convert lead: ${custErr.message}`); return; }
+        if (custErr) { revert(); toast(`Couldn't convert lead: ${custErr.message}`); return; }
         if (customer) {
           await supabase.from('leads').update({ status, customer_id: customer.id }).eq('id', id);
           router.refresh();
@@ -98,7 +99,7 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
 
     const payload = status === 'lost' ? { status, reason_lost: reasonLost } : { status };
     const res = await mutate({ table: 'leads', op: 'update', id, label: 'lead', payload });
-    if (res.status === 'failed') { revert(); alert(`Couldn't update lead: ${res.error}`); return; }
+    if (res.status === 'failed') { revert(); toast(`Couldn't update lead: ${res.error}`); return; }
     router.refresh();
   }
 
@@ -116,7 +117,7 @@ export default function LeadBoard({ leads: initial }: { leads: Lead[] }) {
       ? await mutate({ table: 'leads', op: 'update', id: editingId, label: 'lead', payload })
       : await mutate({ table: 'leads', op: 'insert', label: 'lead', payload });
     setBusy(false);
-    if (res.status === 'failed') { alert(`Couldn't save lead: ${res.error}`); return; }
+    if (res.status === 'failed') { toast(`Couldn't save lead: ${res.error}`); return; }
     setOpen(false);
     setEditingId(null);
     setForm({ name: '', phone: '', address: '', source: 'google', service: 'junk_removal', est_value: '', notes: '', follow_up_on: '' });

@@ -4,6 +4,7 @@ import './globals.css';
 import Nav from '@/components/Nav';
 import BackButton from '@/components/BackButton';
 import SwRegister from '@/components/SwRegister';
+import FeedbackHost from '@/components/Feedback';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' });
 const playfair = Playfair_Display({ subsets: ['latin'], display: 'swap', variable: '--font-display', weight: ['500', '600', '700'] });
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <BackButton />
           {children}
         </main>
+        <FeedbackHost />
       </body>
     </html>
   );

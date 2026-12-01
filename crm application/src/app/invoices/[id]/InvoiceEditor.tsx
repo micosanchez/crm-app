@@ -7,6 +7,7 @@ import { ymd } from '@/lib/dates';
 import { balanceDue } from '@/lib/money';
 import PaymentPanel from './PaymentPanel';
 import { PAYMENT_METHODS, type Invoice, type InvoiceItem, type PaymentMethod } from '@/lib/types';
+import { toast, confirmDialog } from '@/components/Feedback';
 
 const METHODS: PaymentMethod[] = PAYMENT_METHODS;
 
@@ -95,7 +96,7 @@ export default function InvoiceEditor({ invoice, canEdit = true }: { invoice: In
   }
 
   async function deleteItem(id: string) {
-    if (!confirm('Remove this line item? The invoice total recalculates.')) return;
+    if (!await confirmDialog('Remove this line item? The invoice total recalculates.')) return;
     await run(() => mutate({ table: 'invoice_items', op: 'delete', id, label: 'invoice item' }));
   }
 
@@ -170,7 +171,7 @@ export default function InvoiceEditor({ invoice, canEdit = true }: { invoice: In
   async function voidInvoice() {
     const reason = voidReason.trim();
     if (!reason) { setError('Give a short reason for the void — it goes on the record.'); return; }
-    if (!confirm(`Void invoice #${invoice.invoice_number}? It stays visible but drops out of every revenue number.`)) return;
+    if (!await confirmDialog(`Void invoice #${invoice.invoice_number}? It stays visible but drops out of every revenue number.`)) return;
     await run(() => mutate({
       table: 'invoices', op: 'update', id: invoice.id, label: 'invoice',
       payload: { voided_at: new Date().toISOString(), void_reason: reason },
@@ -211,7 +212,7 @@ export default function InvoiceEditor({ invoice, canEdit = true }: { invoice: In
         {invoice.public_token && (
           <button className="btn-ghost" onClick={() => {
             navigator.clipboard.writeText(`${window.location.origin}/sign/invoice/${invoice.public_token}`);
-            alert('Customer link copied! Text or email it — they can view and sign without logging in.');
+            toast('Customer link copied! Text or email it — they can view and sign without logging in.');
           }}>Copy customer link</button>
         )}
         <button className="btn-ghost" onClick={() => setEditOpen(!editOpen)}>{editOpen ? 'Close editor' : 'Edit invoice'}</button>
@@ -327,7 +328,7 @@ export default function InvoiceEditor({ invoice, canEdit = true }: { invoice: In
             <span className="text-sm font-semibold">Status</span>
             {invoice.status === 'paid' && (
               <button className="btn-ghost" disabled={busy}
-                onClick={() => confirm('Revert this invoice to unpaid? The payments recorded on it are removed (they stay in the audit log), the balance reopens, and the job drops back to invoiced.') && setStatus('sent')}>
+                onClick={async () => await confirmDialog('Revert this invoice to unpaid? The payments recorded on it are removed (they stay in the audit log), the balance reopens, and the job drops back to invoiced.') && setStatus('sent')}>
                 Revert to sent (unpaid)
               </button>
             )}

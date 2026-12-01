@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { TimeEntry, Job } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 function fmtDur(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -47,7 +48,7 @@ export default function ClockWidget({ userId, openEntry, jobs }: {
     const { data, error } = await createClient().from('time_entries')
       .insert({ user_id: userId, job_id: jobId || null }).select('id').single();
     setBusy(false);
-    if (error) { alert(`Couldn't clock in: ${error.message}`); return; }
+    if (error) { toast(`Couldn't clock in: ${error.message}`); return; }
     if (data?.id) notifyClock('clock_in', data.id);
     router.refresh();
   }
@@ -56,7 +57,7 @@ export default function ClockWidget({ userId, openEntry, jobs }: {
     setBusy(true);
     const { error } = await createClient().from('time_entries').update({ ended_at: new Date().toISOString() }).eq('id', openEntry.id);
     setBusy(false);
-    if (error) { alert(`Couldn't clock out: ${error.message}`); return; }
+    if (error) { toast(`Couldn't clock out: ${error.message}`); return; }
     notifyClock('clock_out', openEntry.id);
     router.refresh();
   }

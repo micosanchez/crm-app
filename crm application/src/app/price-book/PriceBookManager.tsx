@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { ServiceItem } from '@/lib/types';
+import { confirmDialog } from '@/components/Feedback';
 
 const KINDS: ServiceItem['kind'][] = ['labor', 'disposal', 'materials', 'other'];
 const EMPTY = { name: '', default_price: '', kind: 'labor' as ServiceItem['kind'], description: '' };
@@ -34,7 +35,7 @@ export default function PriceBookManager({ items }: { items: ServiceItem[] }) {
   }
 
   async function remove(id: string) {
-    if (!confirm('Remove this item from the price book?')) return;
+    if (!await confirmDialog('Remove this item from the price book?')) return;
     await createClient().from('service_items').update({ active: false }).eq('id', id);
     if (editingId === id) { setEditingId(null); setForm(EMPTY); }
     router.refresh();

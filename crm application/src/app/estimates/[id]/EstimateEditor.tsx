@@ -7,6 +7,7 @@ import DeleteRecordButton from '@/components/DeleteRecordButton';
 import TextButton from '@/components/TextButton';
 import { flags } from '@/lib/flags';
 import { QUOTE_LOSS_REASONS, type Estimate } from '@/lib/types';
+import { toast, confirmDialog } from '@/components/Feedback';
 
 /* Status + actions bar for a quote. All FIELD editing now lives in QuoteComposer;
    this only drives the lifecycle: copy link, mark sent, accept → job, decline. */
@@ -91,7 +92,7 @@ export default function EstimateEditor({ estimate, customerPhone, customerFirstN
         {estimate.public_token && (
           <button className="btn-ghost" onClick={() => {
             navigator.clipboard.writeText(`${window.location.origin}/sign/estimate/${estimate.public_token}`);
-            alert('Customer link copied! Text or email it — they can view and sign without logging in.');
+            toast('Customer link copied! Text or email it — they can view and sign without logging in.');
           }}>Copy customer link</button>
         )}
         {estimate.public_token && flags.sms && (
@@ -123,7 +124,7 @@ export default function EstimateEditor({ estimate, customerPhone, customerFirstN
             <button className="btn-primary" disabled={busy} onClick={() => setStatus('accepted')}>Accept → create job</button>
             <button className="btn-ghost" disabled={busy} onClick={() => setStatus('declined')}>Declined</button>
             <button className="btn-ghost" disabled={busy}
-              onClick={() => confirm('Cancel this quote? Unlike a decline, a cancelled quote never counts against your close rate.') && setStatus('cancelled')}>
+              onClick={async () => await confirmDialog('Cancel this quote? Unlike a decline, a cancelled quote never counts against your close rate.') && setStatus('cancelled')}>
               Cancel quote
             </button>
           </>

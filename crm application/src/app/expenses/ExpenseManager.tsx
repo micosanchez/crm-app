@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { mutate } from '@/lib/offline/sync';
 import { EXPENSE_CATEGORIES, EXPENSE_CLASSES, PAID_WITH_OPTIONS, type Expense, type ExpenseCategory, type ExpenseClass, type Job, type PaidWith } from '@/lib/types';
+import { toast, confirmDialog } from '@/components/Feedback';
 
 const EMPTY = {
   category: 'dump_fees' as ExpenseCategory, amount: '', incurred_on: new Date().toISOString().slice(0, 10),
@@ -38,7 +39,7 @@ export default function ExpenseManager({ expenses, jobs }: { expenses: Expense[]
   async function viewReceipt(path: string) {
     const supabase = createClient();
     const { data, error } = await supabase.storage.from('documents').createSignedUrl(path, 300);
-    if (error || !data?.signedUrl) { alert('Could not open receipt.'); return; }
+    if (error || !data?.signedUrl) { toast('Could not open receipt.'); return; }
     window.open(data.signedUrl, '_blank');
   }
 
@@ -64,14 +65,14 @@ export default function ExpenseManager({ expenses, jobs }: { expenses: Expense[]
     if (file) {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setBusy(false);
-        alert('Receipt photos need a connection. Reconnect, or save the expense without the photo for now.');
+        toast('Receipt photos need a connection. Reconnect, or save the expense without the photo for now.');
         return;
       }
       const supabase = createClient();
       const ext = file.name.split('.').pop() || 'jpg';
       const path = `receipts/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from('documents').upload(path, file);
-      if (upErr) { setBusy(false); alert(`Receipt upload failed: ${upErr.message}`); return; }
+      if (upErr) { setBusy(false); toast(`Receipt upload failed: ${upErr.message}`); return; }
       receiptPath = path;
     }
 
@@ -91,7 +92,7 @@ export default function ExpenseManager({ expenses, jobs }: { expenses: Expense[]
       ? await mutate({ table: 'expenses', op: 'update', id: editingId, label: 'expense', payload })
       : await mutate({ table: 'expenses', op: 'insert', label: 'expense', payload });
     setBusy(false);
-    if (res.status === 'failed') { alert(`Couldn't save expense: ${res.error}`); return; }
+    if (res.status === 'failed') { toast(`Couldn't save expense: ${res.error}`); return; }
 
     setEditingId(null);
     setForm(EMPTY);
@@ -100,11 +101,11 @@ export default function ExpenseManager({ expenses, jobs }: { expenses: Expense[]
   }
 
   async function remove(id: string) {
-    if (!confirm('Delete this expense? (It stays in the audit log.)')) return;
+    if (!await confirmDialog('Delete this expense? (It stays in the audit log.)')) return;
     setBusy(true);
     const res = await mutate({ table: 'expenses', op: 'delete', id, label: 'expense' });
     setBusy(false);
-    if (res.status === 'failed') { alert(`Couldn't delete expense: ${res.error}`); return; }
+    if (res.status === 'failed') { toast(`Couldn't delete expense: ${res.error}`); return; }
     if (editingId === id) { setEditingId(null); setForm(EMPTY); }
     router.refresh();
   }

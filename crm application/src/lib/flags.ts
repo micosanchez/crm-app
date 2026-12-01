@@ -15,6 +15,7 @@ export const flags = {
   recurring: on(process.env.NEXT_PUBLIC_FF_RECURRING),     // recurring jobs / maintenance plans
   sms: on(process.env.NEXT_PUBLIC_FF_SMS),                 // text quote/invoice links — also needs Twilio creds
   requests: on(process.env.NEXT_PUBLIC_FF_REQUESTS),       // public /request form + Requests queue (needs migration 0038)
+  inbox: on(process.env.NEXT_PUBLIC_FF_INBOX),             // two-way text inbox (needs migration 0067 + Quo webhook)
 } as const;
 
 /** Server-only gates (never exposed to the client bundle). */

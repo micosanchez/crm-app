@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { act } from '@/lib/rentals/client';
+import { toast, promptDialog } from '@/components/Feedback';
 
 type Asset = { id: string; asset_tag: string; asset_type: string; status: string; condition_notes: string | null; purchase_cost: number | null; purchase_date: string | null; on: { id: string; rental_number: string; customer: string } | null };
 const STATUSES = ['available', 'reserved', 'out', 'returned_dirty', 'damaged', 'lost', 'retired'];
@@ -14,7 +15,7 @@ export default function InventoryManager({ assets }: { assets: Asset[] }) {
   const [err, setErr] = useState<string | null>(null);
   const list = assets.filter((a) => filter === 'all' || a.status === filter);
   async function mark(a: Asset, status: string) {
-    const note = ['damaged', 'lost', 'retired'].includes(status) ? prompt(`Mark ${a.asset_tag} ${status}. Note:`) : null;
+    const note = ['damaged', 'lost', 'retired'].includes(status) ? await promptDialog(`Mark ${a.asset_tag} ${status}. Note:`) : null;
     if (['damaged', 'lost', 'retired'].includes(status) && note === null) return;
     try { await act('update_asset', { asset_id: a.id, status, condition_notes: note ?? undefined }); router.refresh(); } catch (e) { setErr((e as Error).message); }
   }
@@ -23,7 +24,7 @@ export default function InventoryManager({ assets }: { assets: Asset[] }) {
     if (!from || !to || to < from) { setErr('Give a from/to number, e.g. 41 to 60.'); return; }
     const pad = bulk.type === 'tote' ? 3 : 2;
     const tags = Array.from({ length: to - from + 1 }, (_, i) => `${bulk.prefix}${String(from + i).padStart(pad, '0')}`);
-    try { const r = await act<{ added: number }>('bulk_add_assets', { tags, asset_type: bulk.type, purchase_cost: bulk.cost ? Number(bulk.cost) : null, purchase_date: new Date().toISOString().slice(0, 10) }); setErr(null); alert(`Added ${r.added} ${bulk.type}(s).`); router.refresh(); } catch (e) { setErr((e as Error).message); }
+    try { const r = await act<{ added: number }>('bulk_add_assets', { tags, asset_type: bulk.type, purchase_cost: bulk.cost ? Number(bulk.cost) : null, purchase_date: new Date().toISOString().slice(0, 10) }); setErr(null); toast(`Added ${r.added} ${bulk.type}(s).`); router.refresh(); } catch (e) { setErr((e as Error).message); }
   }
   return (
     <div className="space-y-3">

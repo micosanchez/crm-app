@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { mutate } from '@/lib/offline/sync';
 import DeleteRecordButton from '@/components/DeleteRecordButton';
 import { CANCEL_REASONS, JOB_PIPELINE, type Job, type JobStatus } from '@/lib/types';
+import { toast, confirmDialog, promptDialog } from '@/components/Feedback';
 
 export default function JobActions({ job, hasInvoice, invoiceId, isStaff = true }: {
   job: Job; hasInvoice: boolean; invoiceId?: string | null; isStaff?: boolean;
@@ -28,27 +29,27 @@ export default function JobActions({ job, hasInvoice, invoiceId, isStaff = true 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ job_id: job.id }),
       });
-      if (!res.ok) alert('Could not generate invoice — are you online?');
+      if (!res.ok) toast('Could not generate invoice — are you online?');
     } else {
       const res = await mutate({ table: 'jobs', op: 'update', id: job.id, label: 'job', payload: { status: next } });
-      if (res.status === 'failed') { setBusy(false); alert(`Couldn't update job: ${res.error}`); return; }
+      if (res.status === 'failed') { setBusy(false); toast(`Couldn't update job: ${res.error}`); return; }
     }
     setBusy(false);
     router.refresh();
   }
 
   async function setStatus(status: JobStatus, confirmMsg?: string) {
-    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    if (confirmMsg && !await confirmDialog(confirmMsg)) return;
     const payload: Record<string, unknown> = { status };
     if (status === 'cancelled') {
-      const reason = window.prompt(`Why? One of: ${CANCEL_REASONS.join(', ')}`, 'customer_cancelled')?.trim();
-      if (!reason || !(CANCEL_REASONS as readonly string[]).includes(reason)) { alert('Pick one of the listed reasons.'); return; }
+      const reason = (await promptDialog(`Why? One of: ${CANCEL_REASONS.join(', ')}`, 'customer_cancelled'))?.trim();
+      if (!reason || !(CANCEL_REASONS as readonly string[]).includes(reason)) { toast('Pick one of the listed reasons.'); return; }
       payload.cancel_reason = reason;
     }
     setBusy(true);
     const res = await mutate({ table: 'jobs', op: 'update', id: job.id, label: 'job', payload });
     setBusy(false);
-    if (res.status === 'failed') { alert(`Couldn't update job: ${res.error}`); return; }
+    if (res.status === 'failed') { toast(`Couldn't update job: ${res.error}`); return; }
     router.refresh();
   }
 

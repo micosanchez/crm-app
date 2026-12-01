@@ -6,6 +6,7 @@ import StatusBadge from '@/components/StatusBadge';
 import PhotoSection from '@/components/PhotoSection';
 import { createClient } from '@/lib/supabase/client';
 import { HAULING_UNITS, SERVICE_TYPES, type Job, type JobServiceType } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 /**
  * One-handed field UI. All actions go through the offline queue —
@@ -34,7 +35,7 @@ export default function FieldJobList({ jobs: initial, isStaff = false }: { jobs:
     if (co.dump_cost) p.dump_ticket = { cost: Number(co.dump_cost), site: co.dump_site || 'Other' };
     const supabase = createClient();
     const { data, error } = await supabase.rpc('job_close_out', { p_job_id: closing.id, p });
-    if (error) { alert(`Saved the status, but the close-out details failed: ${error.message}`); }
+    if (error) { toast(`Saved the status, but the close-out details failed: ${error.message}`); }
     else setMissing(((data as { still_missing?: string[] } | null)?.still_missing) ?? []);
     await setStatus(closing, 'completed');
     setClosing(null);
@@ -46,7 +47,7 @@ export default function FieldJobList({ jobs: initial, isStaff = false }: { jobs:
     const res = await mutate({ table: 'jobs', op: 'update', id: job.id, label: 'job', payload: { status } });
     if (res.status === 'failed') {
       setJobs((js) => js.map((j) => (j.id === job.id ? { ...j, status: prev } : j)));
-      alert(`Couldn't update job: ${res.error}`);
+      toast(`Couldn't update job: ${res.error}`);
       return;
     }
     router.refresh();
@@ -55,7 +56,7 @@ export default function FieldJobList({ jobs: initial, isStaff = false }: { jobs:
   async function addNote(jobId: string) {
     if (!note.trim()) return;
     const res = await mutate({ table: 'notes', op: 'insert', label: 'note', payload: { entity_type: 'job', entity_id: jobId, body: note } });
-    if (res.status === 'failed') { alert(`Couldn't save note: ${res.error}`); return; }
+    if (res.status === 'failed') { toast(`Couldn't save note: ${res.error}`); return; }
     setNote('');
     setNoteFor(null);
     router.refresh();

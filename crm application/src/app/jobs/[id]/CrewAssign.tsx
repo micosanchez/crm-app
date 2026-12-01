@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { Job, UserProfile } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 /** Assign team members to a job. Assigning emails the crew member. */
 export default function CrewAssign({ job, team, assigned }: {
@@ -17,11 +18,11 @@ export default function CrewAssign({ job, team, assigned }: {
     const supabase = createClient();
     if (ids.includes(member.id)) {
       const { error } = await supabase.from('job_assignments').delete().eq('job_id', job.id).eq('user_id', member.id);
-      if (error) { setBusy(false); alert(`Couldn't unassign ${member.full_name}: ${error.message}`); return; }
+      if (error) { setBusy(false); toast(`Couldn't unassign ${member.full_name}: ${error.message}`); return; }
       setIds(ids.filter((i) => i !== member.id));
     } else {
       const { error } = await supabase.from('job_assignments').insert({ job_id: job.id, user_id: member.id });
-      if (error) { setBusy(false); alert(`Couldn't assign ${member.full_name}: ${error.message}`); return; }
+      if (error) { setBusy(false); toast(`Couldn't assign ${member.full_name}: ${error.message}`); return; }
       setIds([...ids, member.id]);
       // Notify the crew member by email (fire-and-forget).
       // The route derives recipient + job details server-side; we only send ids.

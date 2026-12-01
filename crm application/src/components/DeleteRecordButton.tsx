@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { toast, confirmDialog } from '@/components/Feedback';
 
 /* Guarded hard-delete for a single record. Online-only (so the DB can enforce
    foreign-key guards and report them), double-confirm, and friendly errors:
@@ -22,9 +23,9 @@ export default function DeleteRecordButton({
   const [busy, setBusy] = useState(false);
 
   async function del() {
-    if (!window.confirm(confirmMessage ?? `Delete this ${label}? This can’t be undone.`)) return;
+    if (!await confirmDialog(confirmMessage ?? `Delete this ${label}? This can’t be undone.`)) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      alert('You need to be online to delete.');
+      toast('You need to be online to delete.');
       return;
     }
     setBusy(true);
@@ -35,13 +36,13 @@ export default function DeleteRecordButton({
     setBusy(false);
     if (error) {
       const linked = /foreign key|violates|referenced|constraint/i.test(error.message);
-      alert(linked
+      toast(linked
         ? `This ${label} is linked to other records, so it can’t be deleted.${linkedHint ? ` ${linkedHint}` : ' Remove or reassign those first.'}`
         : `Couldn’t delete: ${error.message}`);
       return;
     }
     if (!data?.length) {
-      alert(`Nothing was deleted — this ${label} may already be gone, or your role isn’t allowed to delete it.`);
+      toast(`Nothing was deleted — this ${label} may already be gone, or your role isn’t allowed to delete it.`);
       router.refresh();
       return;
     }

@@ -27,6 +27,7 @@ function Icon({ name, className = 'h-5 w-5' }: { name: string; className?: strin
     pricebook: <><path d="M3 11l8.5-8 8.5 8.5-8 8z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none" /></>,
     recurring: <><path d="M4 11a8 8 0 0 1 13.5-4.5L20 9" /><path d="M20 13a8 8 0 0 1-13.5 4.5L4 15" /><path d="M20 4v5h-5M4 20v-5h5" /></>,
     reports: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
+    inbox: <><path d="M3 13l2.5-8h13L21 13v6H3v-6z" /><path d="M3 13h5l1.5 2.5h5L16 13h5" /></>,
     search: <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></>,
   };
@@ -38,32 +39,42 @@ function Icon({ name, className = 'h-5 w-5' }: { name: string; className?: strin
 }
 
 const STAFF: UserRole[] = ['admin', 'dispatcher'];
-const LINKS: { href: string; label: string; icon: string; mobile: boolean; roles?: UserRole[]; flag?: keyof typeof flags }[] = [
-  { href: '/', label: 'Dashboard', icon: 'dashboard', mobile: true, roles: STAFF },
-  { href: '/estimates', label: 'Estimates', icon: 'estimates', mobile: true, roles: STAFF },
-  { href: '/customers', label: 'Customers', icon: 'customers', mobile: false },
-  { href: '/jobs', label: 'Jobs', icon: 'jobs', mobile: true },
-  { href: '/schedule', label: 'Schedule', icon: 'schedule', mobile: true },
-  { href: '/rentals', label: 'Rentals', icon: 'jobs', mobile: true, roles: STAFF },
-  { href: '/invoices', label: 'Invoices', icon: 'invoices', mobile: false, roles: STAFF },
-  { href: '/expenses', label: 'Expenses', icon: 'expenses', mobile: false, roles: STAFF },
-  { href: '/money', label: 'Money', icon: 'money', mobile: false, roles: STAFF },
-  { href: '/reports', label: 'Reports', icon: 'reports', mobile: false, roles: STAFF },
-  { href: '/search', label: 'Search', icon: 'search', mobile: false, roles: STAFF },
-  { href: '/price-book', label: 'Price book', icon: 'pricebook', mobile: false, roles: STAFF, flag: 'priceBook' },
-  { href: '/recurring', label: 'Recurring', icon: 'recurring', mobile: false, roles: STAFF, flag: 'recurring' },
-  { href: '/field', label: 'Field', icon: 'field', mobile: true },
-  { href: '/documents', label: 'Documents', icon: 'documents', mobile: false, roles: STAFF },
-  { href: '/time', label: 'Time Log', icon: 'schedule', mobile: false, roles: STAFF },
-  { href: '/signatures', label: 'Signatures', icon: 'estimates', mobile: false, roles: STAFF },
-  { href: '/team', label: 'Team', icon: 'team', mobile: false, roles: ['admin'] },
-  { href: '/settings', label: 'Settings', icon: 'settings', mobile: false, roles: ['admin'] },
+type NavLink = { href: string; label: string; icon: string; mobile: boolean; group: string; roles?: UserRole[]; flag?: keyof typeof flags };
+// Grouped so the desktop bar shows a handful of menus instead of 19 tabs.
+const GROUPS = ['Sales', 'Jobs', 'Money', 'Rentals', 'Admin'] as const;
+const LINKS: NavLink[] = [
+  { href: '/', label: 'Dashboard', icon: 'dashboard', mobile: true, group: '', roles: STAFF },
+  { href: '/inbox', label: 'Inbox', icon: 'inbox', mobile: false, group: 'Sales', roles: STAFF, flag: 'inbox' },
+  { href: '/leads', label: 'Leads', icon: 'leads', mobile: false, group: 'Sales', roles: STAFF },
+  { href: '/estimates', label: 'Estimates', icon: 'estimates', mobile: true, group: 'Sales', roles: STAFF },
+  { href: '/customers', label: 'Customers', icon: 'customers', mobile: false, group: 'Sales' },
+  { href: '/signatures', label: 'Signatures', icon: 'estimates', mobile: false, group: 'Sales', roles: STAFF },
+  { href: '/jobs', label: 'Jobs', icon: 'jobs', mobile: true, group: 'Jobs' },
+  { href: '/schedule', label: 'Schedule', icon: 'schedule', mobile: true, group: 'Jobs' },
+  { href: '/field', label: 'Field', icon: 'field', mobile: true, group: 'Jobs' },
+  { href: '/recurring', label: 'Recurring', icon: 'recurring', mobile: false, group: 'Jobs', roles: STAFF, flag: 'recurring' },
+  { href: '/time', label: 'Time Log', icon: 'schedule', mobile: false, group: 'Jobs', roles: STAFF },
+  { href: '/invoices', label: 'Invoices', icon: 'invoices', mobile: false, group: 'Money', roles: STAFF },
+  { href: '/expenses', label: 'Expenses', icon: 'expenses', mobile: false, group: 'Money', roles: STAFF },
+  { href: '/money', label: 'Money', icon: 'money', mobile: false, group: 'Money', roles: STAFF },
+  { href: '/reports', label: 'Reports', icon: 'reports', mobile: false, group: 'Money', roles: STAFF },
+  { href: '/price-book', label: 'Price book', icon: 'pricebook', mobile: false, group: 'Money', roles: STAFF, flag: 'priceBook' },
+  { href: '/rentals', label: 'Rentals', icon: 'jobs', mobile: true, group: 'Rentals', roles: STAFF },
+  { href: '/search', label: 'Search', icon: 'search', mobile: false, group: 'Admin', roles: STAFF },
+  { href: '/documents', label: 'Documents', icon: 'documents', mobile: false, group: 'Admin', roles: STAFF },
+  { href: '/team', label: 'Team', icon: 'team', mobile: false, group: 'Admin', roles: ['admin'] },
+  { href: '/settings', label: 'Settings', icon: 'settings', mobile: false, group: 'Admin', roles: ['admin'] },
 ];
+
+/** Active on the page itself and on its detail pages (/jobs/123 lights up Jobs). */
+const isActive = (pathname: string | null, href: string) =>
+  !!pathname && (pathname === href || (href !== '/' && pathname.startsWith(href + '/')));
 
 export default function Nav() {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
 
   useEffect(() => {
@@ -74,6 +85,17 @@ export default function Nav() {
         .then(({ data }) => setRole((data?.role as UserRole) ?? null));
     });
   }, []);
+
+  // Close any open menu when the page changes or on an outside click / Escape.
+  useEffect(() => { setOpenGroup(null); setMoreOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!openGroup) return;
+    const close = () => setOpenGroup(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('click', close); window.removeEventListener('keydown', onKey); };
+  }, [openGroup]);
 
   // Show a link if it has no role restriction, or the loaded role is permitted.
   // Role-restricted links stay hidden until the role is known, so admin-only tabs
@@ -94,7 +116,7 @@ export default function Nav() {
   if (pathname === '/login' || pathname?.startsWith('/sign/') || pathname?.startsWith('/request') || pathname?.startsWith('/rent') || pathname === '/q' || pathname?.includes('/print')) return null;
 
   const moreLinks = LINKS.filter((l) => !l.mobile && allowed(l));
-  const moreActive = moreLinks.some((l) => pathname === l.href);
+  const moreActive = moreLinks.some((l) => isActive(pathname, l.href));
 
   return (
     <>
@@ -102,12 +124,42 @@ export default function Nav() {
       <nav className="no-print hidden border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] md:block">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1 gap-y-1 px-4 py-2">
           <Link href="/" className="mr-4 shrink-0"><BrandMark /></Link>
-          {LINKS.filter(allowed).map((l) => (
+          {LINKS.filter((l) => !l.group && allowed(l)).map((l) => (
             <Link key={l.href} href={l.href}
-              className={`font-display rounded-md px-3 py-1.5 text-[15px] font-medium tracking-wide transition-colors duration-200 ${pathname === l.href ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--text-tertiary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]'}`}>
+              className={`font-display rounded-md px-3 py-1.5 text-[15px] font-medium tracking-wide transition-colors duration-200 ${isActive(pathname, l.href) ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--text-tertiary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]'}`}>
               {l.label}
             </Link>
           ))}
+          {GROUPS.map((g) => {
+            const items = LINKS.filter((l) => l.group === g && allowed(l));
+            if (items.length === 0) return null;
+            const active = items.some((l) => isActive(pathname, l.href));
+            const cls = `font-display rounded-md px-3 py-1.5 text-[15px] font-medium tracking-wide transition-colors duration-200 ${active ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--text-tertiary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]'}`;
+            if (items.length === 1) return <Link key={g} href={items[0].href} className={cls}>{items[0].label}</Link>;
+            const open = openGroup === g;
+            return (
+              <div key={g} className="relative">
+                <button type="button" className={`${cls} inline-flex items-center gap-1`} aria-haspopup="menu" aria-expanded={open}
+                  onClick={(e) => { e.stopPropagation(); setOpenGroup(open ? null : g); }}>
+                  {g}
+                  <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+                {open && (
+                  <div role="menu" className="hud-rise absolute left-0 top-full z-50 mt-1 min-w-[190px] rounded-xl p-1.5 shadow-lg"
+                    style={{ background: 'var(--surface-elevated)', border: '1px solid var(--border-standard)' }}
+                    onClick={(e) => e.stopPropagation()}>
+                    {items.map((l) => (
+                      <Link key={l.href} href={l.href} role="menuitem" onClick={() => setOpenGroup(null)}
+                        className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${isActive(pathname, l.href) ? 'bg-[var(--brand-primary)] text-white' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]'}`}>
+                        <Icon name={l.icon} className="h-4 w-4" />
+                        {l.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
           <div className="ml-auto">
             <button onClick={handleSignOut}
               className="font-display rounded-md px-3 py-1.5 text-[15px] font-medium tracking-wide text-[var(--text-muted)] transition-colors duration-200 hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)]">
@@ -120,27 +172,38 @@ export default function Nav() {
       {/* Mobile "More" sheet — glass overlay (DESIGN-SYSTEM.md §5) */}
       {moreOpen && (
         <div className="no-print fixed inset-0 z-50 bg-black/30 md:hidden" onClick={() => setMoreOpen(false)}>
-          <div className="glass hud-rise absolute bottom-16 left-0 right-0 rounded-t-xl p-4 pb-6"
+          <div className="glass hud-rise absolute bottom-16 left-0 right-0 max-h-[75vh] overflow-y-auto rounded-t-xl p-4 pb-6"
             style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))' }}
             onClick={(e) => e.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: 'var(--border-strong)' }} aria-hidden />
+            {GROUPS.map((g) => {
+              const items = moreLinks.filter((l) => l.group === g);
+              if (items.length === 0) return null;
+              return (
+                <div key={g} className="mb-3">
+                  <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>{g}</div>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {items.map((l) => {
+                      const active = isActive(pathname, l.href);
+                      return (
+                        <Link key={l.href} href={l.href} onClick={() => setMoreOpen(false)}
+                          className="font-display flex flex-col items-center gap-1.5 rounded-lg py-3 text-xs font-medium tracking-wide transition-colors duration-200"
+                          style={{
+                            background: active ? 'var(--brand-primary)' : 'var(--surface-primary)',
+                            border: `1px solid ${active ? 'var(--brand-accent)' : 'var(--border-subtle)'}`,
+                            color: active ? '#fff' : 'var(--text-secondary)',
+                            boxShadow: active ? '0 2px 10px rgba(141, 29, 57, 0.25)' : undefined,
+                          }}>
+                          <Icon name={l.icon} />
+                          {l.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
             <div className="grid grid-cols-3 gap-2.5">
-              {moreLinks.map((l) => {
-                const active = pathname === l.href;
-                return (
-                  <Link key={l.href} href={l.href} onClick={() => setMoreOpen(false)}
-                    className="font-display flex flex-col items-center gap-1.5 rounded-lg py-3 text-xs font-medium tracking-wide transition-colors duration-200"
-                    style={{
-                      background: active ? 'var(--brand-primary)' : 'var(--surface-primary)',
-                      border: `1px solid ${active ? 'var(--brand-accent)' : 'var(--border-subtle)'}`,
-                      color: active ? '#fff' : 'var(--text-secondary)',
-                      boxShadow: active ? '0 2px 10px rgba(141, 29, 57, 0.25)' : undefined,
-                    }}>
-                    <Icon name={l.icon} />
-                    {l.label}
-                  </Link>
-                );
-              })}
               <button onClick={handleSignOut}
                 className="font-display flex flex-col items-center gap-1.5 rounded-lg py-3 text-xs font-medium tracking-wide text-[var(--text-secondary)]"
                 style={{ background: 'var(--surface-primary)', border: '1px solid var(--border-subtle)' }}>
@@ -167,7 +230,7 @@ export default function Nav() {
         }}
       >
         {LINKS.filter((l) => l.mobile && allowed(l)).map((l) => {
-          const active = pathname === l.href;
+          const active = isActive(pathname, l.href);
           return (
             <Link key={l.href} href={l.href} onClick={() => setMoreOpen(false)}
               className="relative flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2 text-[10px] font-medium transition-colors duration-200"

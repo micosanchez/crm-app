@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { Job } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 /** Job photo grid + camera/file upload to the job-photos bucket. */
 export default function PhotoSection({ job, big = false }: { job: Job; big?: boolean }) {
@@ -14,7 +15,7 @@ export default function PhotoSection({ job, big = false }: { job: Job; big?: boo
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      alert("Photos upload to the cloud and need a connection. Reconnect, then add them.");
+      toast("Photos upload to the cloud and need a connection. Reconnect, then add them.");
       return;
     }
     setBusy(true);
@@ -28,12 +29,12 @@ export default function PhotoSection({ job, big = false }: { job: Job; big?: boo
         const { data } = supabase.storage.from('job-photos').getPublicUrl(path);
         added.push({ url: data.publicUrl, uploaded_at: new Date().toISOString() });
       } else {
-        alert(`Upload failed: ${error.message}`);
+        toast(`Upload failed: ${error.message}`);
       }
     }
     if (added.length) {
       const { error: saveErr } = await supabase.rpc('tech_update_job', { p_job_id: job.id, p_patch: { photos: [...photos, ...added] } });
-      if (saveErr) alert(`Photos uploaded but couldn't be attached to the job: ${saveErr.message}`);
+      if (saveErr) toast(`Photos uploaded but couldn't be attached to the job: ${saveErr.message}`);
     }
     setBusy(false);
     router.refresh();

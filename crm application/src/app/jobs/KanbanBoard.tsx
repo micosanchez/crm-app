@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { mutate } from '@/lib/offline/sync';
 import { JOB_PIPELINE, type Job, type JobStatus } from '@/lib/types';
+import { toast } from '@/components/Feedback';
 
 const LABELS: Record<JobStatus, string> = {
   lead: 'Leads', scheduled: 'Scheduled', in_progress: 'In progress',
@@ -23,11 +24,11 @@ export default function KanbanBoard({ jobs: initial, invoiceByJob = {} }: {
     const invoiceId = invoiceByJob[id];
     // Same rules as the job page: invoicing creates the invoice; paying happens on it.
     if (status === 'invoiced' && !invoiceId) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) { alert('Generating an invoice needs a connection.'); return; }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) { toast('Generating an invoice needs a connection.'); return; }
       const res = await fetch('/api/invoices', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job_id: id }),
       });
-      if (!res.ok) { alert('Could not generate the invoice.'); return; }
+      if (!res.ok) { toast('Could not generate the invoice.'); return; }
       router.refresh();
       return;
     }
@@ -40,7 +41,7 @@ export default function KanbanBoard({ jobs: initial, invoiceByJob = {} }: {
     const res = await mutate({ table: 'jobs', op: 'update', id, label: 'job', payload: { status } });
     if (res.status === 'failed') {
       if (prev) setJobs((js) => js.map((j) => (j.id === id ? { ...j, status: prev } : j))); // revert
-      alert(`Couldn't move job: ${res.error}`);
+      toast(`Couldn't move job: ${res.error}`);
       return;
     }
     router.refresh();

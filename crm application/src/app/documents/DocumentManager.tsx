@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { toast, confirmDialog } from '@/components/Feedback';
 
 export interface Doc {
   id: string;
@@ -25,13 +26,13 @@ export default function DocumentManager({ documents }: { documents: Doc[] }) {
   async function upload(e: React.FormEvent) {
     e.preventDefault();
     const file = fileRef.current?.files?.[0];
-    if (!file) { alert('Choose a file first.'); return; }
+    if (!file) { toast('Choose a file first.'); return; }
     setBusy(true);
     const supabase = createClient();
     const ext = file.name.split('.').pop() || 'pdf';
     const path = `${form.category}/${crypto.randomUUID()}.${ext}`;
     const { error: upErr } = await supabase.storage.from('documents').upload(path, file);
-    if (upErr) { setBusy(false); alert(`Upload failed: ${upErr.message}`); return; }
+    if (upErr) { setBusy(false); toast(`Upload failed: ${upErr.message}`); return; }
     await supabase.from('documents').insert({
       name: form.name || file.name,
       category: form.category,
@@ -48,12 +49,12 @@ export default function DocumentManager({ documents }: { documents: Doc[] }) {
   async function open(doc: Doc) {
     const supabase = createClient();
     const { data, error } = await supabase.storage.from('documents').createSignedUrl(doc.file_path, 300);
-    if (error || !data?.signedUrl) { alert('Could not open file.'); return; }
+    if (error || !data?.signedUrl) { toast('Could not open file.'); return; }
     window.open(data.signedUrl, '_blank');
   }
 
   async function archive(doc: Doc) {
-    if (!confirm(`Archive "${doc.name}"? (It stays in the audit log and storage.)`)) return;
+    if (!await confirmDialog(`Archive "${doc.name}"? (It stays in the audit log and storage.)`)) return;
     const supabase = createClient();
     await supabase.from('documents').update({ archived: true }).eq('id', doc.id);
     router.refresh();

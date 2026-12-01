@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import type { JobRecurrence, Customer, ServiceType } from '@/lib/types';
+import { confirmDialog } from '@/components/Feedback';
 
 const INTERVALS = [
   { label: 'Weekly', days: 7 },
@@ -45,7 +46,7 @@ export default function RecurringManager({ recurrences, customers }: {
   }
 
   async function stop(id: string) {
-    if (!confirm('Stop this recurring job?')) return;
+    if (!await confirmDialog('Stop this recurring job?')) return;
     await createClient().from('job_recurrence').update({ active: false }).eq('id', id);
     router.refresh();
   }

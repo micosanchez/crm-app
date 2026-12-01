@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { confirmDialog } from '@/components/Feedback';
 
 export interface TimeRow {
   id: string;
@@ -54,7 +55,7 @@ export default function TimeLogTable({ rows }: { rows: TimeRow[] }) {
   }
 
   async function remove(id: string) {
-    if (!confirm('Remove this clock entry? Its unpaid auto-created labor cost is removed with it.')) return;
+    if (!await confirmDialog('Remove this clock entry? Its unpaid auto-created labor cost is removed with it.')) return;
     setBusy(true);
     const { error: e } = await createClient().from('time_entries').update({ deleted_at: new Date().toISOString() }).eq('id', id);
     setBusy(false);
