@@ -104,7 +104,6 @@ export default function EstimateEditor({ estimate, customerPhone, customerFirstN
             vars={{
               first_name: customerFirstName ?? undefined,
               quote_number: estimate.estimate_number,
-              total: `$${Number(estimate.total ?? 0).toFixed(2)}`,
               link: typeof window === 'undefined' ? '' : `${window.location.origin}/sign/estimate/${estimate.public_token}`,
             }}
           />

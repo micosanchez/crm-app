@@ -30,7 +30,6 @@ export async function POST(req: NextRequest) {
     first_name?: string;
     link?: string;
     quote_number?: string | number;
-    total?: string;
     entity_kind?: string;
     entity_id?: string;
   };
@@ -50,7 +49,6 @@ export async function POST(req: NextRequest) {
       first_name: body.first_name,
       link: body.link,
       quote_number: body.quote_number,
-      total: body.total,
     });
     event = `sms:${key}`;
   }
