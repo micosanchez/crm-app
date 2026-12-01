@@ -63,6 +63,7 @@ const LINKS: NavLink[] = [
   { href: '/search', label: 'Search', icon: 'search', mobile: false, group: 'Admin', roles: STAFF },
   { href: '/documents', label: 'Documents', icon: 'documents', mobile: false, group: 'Admin', roles: STAFF },
   { href: '/team', label: 'Team', icon: 'team', mobile: false, group: 'Admin', roles: ['admin'] },
+  { href: '/settings/automations', label: 'Automations', icon: 'recurring', mobile: false, group: 'Admin', roles: ['admin'], flag: 'automations' },
   { href: '/settings', label: 'Settings', icon: 'settings', mobile: false, group: 'Admin', roles: ['admin'] },
 ];
 
@@ -113,7 +114,7 @@ export default function Nav() {
   // Hide chrome on the public customer pages (the signing pages /sign/estimate/…,
   // /sign/invoice/…, and the estimate request form) and on print views. NOT on the
   // internal /signatures tab, which needs the nav.
-  if (pathname === '/login' || pathname?.startsWith('/sign/') || pathname?.startsWith('/request') || pathname?.startsWith('/rent') || pathname === '/q' || pathname?.includes('/print')) return null;
+  if (pathname === '/login' || pathname?.startsWith('/sign/') || pathname?.startsWith('/book/') || pathname?.startsWith('/request') || pathname?.startsWith('/rent') || pathname === '/q' || pathname?.includes('/print')) return null;
 
   const moreLinks = LINKS.filter((l) => !l.mobile && allowed(l));
   const moreActive = moreLinks.some((l) => isActive(pathname, l.href));

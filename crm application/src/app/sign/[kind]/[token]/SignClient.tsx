@@ -97,7 +97,11 @@ export default function SignClient({ kind, token }: { kind: 'estimate' | 'invoic
     ) : doc.signed_at ? (
       <div>
         <div className="lbl">{justSigned ? 'Thank you!' : 'Signature of record'}</div>
-        {justSigned && !isInvoice && <p style={{ fontSize: 14, color: '#6b6560', marginTop: 2 }}>We&apos;ll be in touch to schedule your job.</p>}
+        {!isInvoice && flags.booking ? (
+          <p style={{ fontSize: 15, marginTop: 4, marginBottom: 8 }}>
+            <a href={`/book/${token}`} style={{ fontWeight: 600, color: '#5b1225', textDecoration: 'underline' }}>Pick a day for your job →</a>
+          </p>
+        ) : justSigned && !isInvoice && <p style={{ fontSize: 14, color: '#6b6560', marginTop: 2 }}>We&apos;ll be in touch to schedule your job.</p>}
         <div className="sig-record">
           <div>
             {doc.signature_data ? (

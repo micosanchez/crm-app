@@ -42,6 +42,11 @@ export interface SendTextArgs {
    * opt-outs and the daily cap still do.
    */
   reply?: boolean;
+  /**
+   * An automated text the customer is expecting (day-before reminder, booking confirmation).
+   * Skips the 48h marketing cooldown; quiet hours, opt-outs and the daily cap still apply.
+   */
+  transactional?: boolean;
   /** Automated sends are marked done so they don't sit open in the Operations inbox. */
   markInboxDone?: boolean;
 }
@@ -106,7 +111,7 @@ export async function sendText(args: SendTextArgs): Promise<SendTextResult> {
         .like('event', 'sms:%')
         .eq('status', 'sent')
         .gte('created_at', since);
-      if (!args.reply && (recent ?? 0) > 0) return { ok: false, skipped: 'cooldown' };
+      if (!args.reply && !args.transactional && (recent ?? 0) > 0) return { ok: false, skipped: 'cooldown' };
 
       const dayStart = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
       const { count: today } = await admin
@@ -206,13 +211,15 @@ export function explainSkip(skip: QuoSkip): string {
 export type TemplateKey =
   | 'intake_link' | 'request_received' | 'quote_link'
   | 'quote_followup' | 'on_my_way' | 'job_complete'
-  | 'missed_call' | 'review_request';
+  | 'missed_call' | 'review_request' | 'job_reminder';
 
 export interface TemplateVars {
   first_name?: string;
   link?: string;
   quote_number?: string | number;
   business?: string;
+  /** Pre-formatted time phrase, e.g. "Saturday between 8:00 AM and 12:00 PM". */
+  when?: string;
 }
 
 // Customer texts never carry a price (it lives behind the link) and always use the full name with "Co."
@@ -243,6 +250,9 @@ export const TEMPLATES: Record<TemplateKey, (v: TemplateVars) => string> = {
 
   review_request: (v) =>
     `Hi${v.first_name ? ` ${v.first_name}` : ''}, thanks again for choosing ${v.business ?? BUSINESS}. If we did a good job, a quick Google review would mean a lot to our small business: ${v.link}`,
+
+  job_reminder: (v) =>
+    `Hi${v.first_name ? ` ${v.first_name}` : ''}, reminder from ${v.business ?? BUSINESS}: we're scheduled for tomorrow, ${v.when}. Reply here if anything changes.`,
 
   job_complete: (v) =>
     `All done${v.first_name ? `, ${v.first_name}` : ''}. Thanks for having ${v.business ?? BUSINESS} out. Your invoice is here: ${v.link}`,

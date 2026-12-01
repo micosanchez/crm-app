@@ -29,7 +29,7 @@
 [functions."lead-alert-cron"]
   schedule = "*/5 * * * *"
 
-# Quote follow-ups + review requests — hourly at :07. Each part is off until its FF_ env var is set.
+# Quote follow-ups, review requests, day-before reminders, stage automations — hourly at :07. Each part is off until its FF_ env var is set.
 [functions."follow-up-cron"]
   schedule = "7 * * * *"
 
@@ -45,6 +45,10 @@
 #   FF_QUOTE_FOLLOWUPS=1       (auto-nudge sent quotes at 2 and 5 days)
 #   FF_REVIEW_REQUESTS=1, GOOGLE_REVIEW_URL (review link texted the day after a job is completed)
 #   NEXT_PUBLIC_FF_INBOX=1     (show the Inbox screen)
+#   FF_JOB_REMINDERS=1         (text customers the day before a scheduled job; needs migration 0069)
+#   FF_AUTOMATIONS=1           (run the stage automation rules; each rule is also off until switched on in Settings > Automations)
+#   NEXT_PUBLIC_FF_AUTOMATIONS=1 (show Settings > Automations)
+#   NEXT_PUBLIC_FF_BOOKING=1   (customers pick a job time at /book/<quote token> after accepting; hours in app_settings.booking_slots)
 #   NOTIFY_FROM                (optional — set after verifying a domain in Resend)
 #   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (Rentals: test keys until Stage 11 passes)
 #   NETLIFY_FORM_WEBHOOK_SECRET (random string — must match the "JWS secret token" on the website's

@@ -16,6 +16,8 @@ export const flags = {
   sms: on(process.env.NEXT_PUBLIC_FF_SMS),                 // text quote/invoice links — also needs Twilio creds
   requests: on(process.env.NEXT_PUBLIC_FF_REQUESTS),       // public /request form + Requests queue (needs migration 0038)
   inbox: on(process.env.NEXT_PUBLIC_FF_INBOX),             // two-way text inbox (needs migrations 0067-0068 + FF_QUO_INBOX)
+  booking: on(process.env.NEXT_PUBLIC_FF_BOOKING),         // customer picks a job slot after accepting a quote (needs 0069)
+  automations: on(process.env.NEXT_PUBLIC_FF_AUTOMATIONS), // Settings > Automations screen (needs 0069)
 } as const;
 
 /** Server-only gates (never exposed to the client bundle). */
