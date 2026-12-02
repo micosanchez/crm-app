@@ -25,7 +25,7 @@ export const DAILY_AUTOMATED_CAP = 50; // stay well under the A2P daily limit
 
 export type QuoSkip =
   | 'not_configured' | 'bad_number' | 'opted_out'
-  | 'quiet_hours' | 'cooldown' | 'daily_cap';
+  | 'quiet_hours' | 'cooldown' | 'daily_cap' | 'owner_text_off';
 
 export interface SendTextArgs {
   to: string;
@@ -92,11 +92,22 @@ export async function sendText(args: SendTextArgs): Promise<SendTextResult> {
   const event = args.event ?? 'sms';
   const admin = createAdminClient(); // null → still send, just can't log
 
-  // Alerts to Mico's own phone also go to the installed app as a push (only when FF_PUSH is on).
+  // Alerts to Mico's own phone go to the installed app as a push (only when FF_PUSH is on).
   if ([process.env.LEAD_ALERT_PHONE, process.env.OWNER_PHONE].some((p) => p && toE164(p) === to)) {
-    await import('@/lib/push').then((m) => m.sendPush({
+    const pushed = await import('@/lib/push').then((m) => m.sendPush({
       title: 'Sanchez Junk & Haul Co.', body: m.cleanBody(content), url: m.pathFrom(content), tag: event,
     })).catch(() => null);
+    // Mico asked (Dec 2) for no duplicate texts: once a push reached a device, skip the SMS. OWNER_SMS=1 brings texts back.
+    // No device reached (push off, none signed up, error) → still text, so an alert is never lost.
+    if ((pushed?.sent ?? 0) > 0 && !/^(1|true|on|yes)$/i.test(process.env.OWNER_SMS ?? '')) {
+      // Outbox row marked sent, so lead alerts and dedupe still see this alert as delivered.
+      if (admin) await admin.from('notifications').insert({
+        event, recipient: to, subject: content.slice(0, 120), status: 'sent', error: 'push only (owner texts off)',
+        attempts: 0, sent_at: new Date().toISOString(),
+        entity_kind: args.entityKind ?? null, entity_id: args.entityId ?? null,
+      });
+      return { ok: true, skipped: 'owner_text_off' };
+    }
   }
 
   /* ---------- Guardrails (automated sends only) ---------- */
@@ -210,6 +221,7 @@ export function explainSkip(skip: QuoSkip): string {
     case 'quiet_hours': return `Automated texts only go out between ${QUIET_START_HOUR}am and 8pm Eastern.`;
     case 'cooldown': return `They already got an automated text in the last ${COOLDOWN_HOURS} hours.`;
     case 'daily_cap': return "Today's automated send limit is used up.";
+    case 'owner_text_off': return 'Sent to your phone as an app notification instead of a text.';
   }
 }
 
