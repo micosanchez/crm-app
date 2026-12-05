@@ -8,6 +8,7 @@ import { balanceDue } from '@/lib/money';
 import PaymentPanel from './PaymentPanel';
 import { PAYMENT_METHODS, type Invoice, type InvoiceItem, type PaymentMethod } from '@/lib/types';
 import { toast, confirmDialog } from '@/components/Feedback';
+import { docTotals } from '@/lib/docTotals';
 
 const METHODS: PaymentMethod[] = PAYMENT_METHODS;
 
@@ -42,6 +43,43 @@ export default function InvoiceEditor({ invoice, canEdit = true }: { invoice: In
     payment_instructions: invoice.payment_instructions ?? '',
     comments: invoice.comments ?? '',
   });
+
+  const [disc, setDisc] = useState<{ label: string; kind: 'fixed' | 'percent'; value: string; item_id: string }>({ label: '', kind: 'fixed', value: '', item_id: '' });
+  const items = invoice.invoice_items ?? [];
+  const invDiscounts = [...(invoice.invoice_discounts ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+
+  /** Discounts go straight to invoice_discounts; the database recomputes the total (never this screen). */
+  async function addDiscount(e: React.FormEvent) {
+    e.preventDefault();
+    const value = Number(disc.value);
+    if (!disc.label.trim()) { setError('Give the discount a label the customer will see.'); return; }
+    if (!(value > 0)) { setError('Set the discount amount.'); return; }
+    try {
+      docTotals(
+        items.map((it) => ({ key: it.id, quantity: it.quantity, unit_price: Math.max(Number(it.unit_price), 0) })),
+        [...invDiscounts.map((d) => ({ kind: d.kind, value: d.value, item_key: d.item_id })), { kind: disc.kind, value, item_key: disc.item_id || null }],
+        true,
+      );
+    } catch (err) { setError((err as Error).message); return; }
+    setBusy(true); setError(null);
+    const { error: dErr } = await createClient().from('invoice_discounts').insert({
+      invoice_id: invoice.id, label: disc.label.trim(), kind: disc.kind, value,
+      item_id: disc.item_id || null, sort_order: invDiscounts.length,
+    });
+    setBusy(false);
+    if (dErr) { setError(dErr.message); return; }
+    setDisc({ label: '', kind: 'fixed', value: '', item_id: '' });
+    router.refresh();
+  }
+
+  async function removeDiscount(id: string) {
+    if (!await confirmDialog('Remove this discount? The invoice total recalculates.')) return;
+    setBusy(true); setError(null);
+    const { error: dErr } = await createClient().from('invoice_discounts').delete().eq('id', id);
+    setBusy(false);
+    if (dErr) { setError(dErr.message); return; }
+    router.refresh();
+  }
 
   const overpaid = Number(invoice.amount_paid ?? 0) - Number(invoice.total);
   const isVoid = !!invoice.voided_at;
@@ -295,6 +333,38 @@ export default function InvoiceEditor({ invoice, canEdit = true }: { invoice: In
             </form>
             {invoice.status === 'paid' && (
               <p className="text-xs text-gray-400">This invoice is paid — changing its total above what was collected reopens it with the balance owing. Below what was collected flags it overpaid.</p>
+            )}
+          </div>
+
+          {/* Discounts — fixed or percent, whole invoice or one line; shown to the customer as negatives */}
+          <div className="card space-y-2">
+            <p className="text-xs font-bold uppercase text-gray-400">Discounts</p>
+            {invDiscounts.map((d) => (
+              <div key={d.id} className="flex items-center justify-between gap-2 text-sm">
+                <span className="min-w-0 truncate">
+                  {d.label} — {d.kind === 'percent' ? `${Number(d.value)}%` : `$${Number(d.value).toFixed(2)}`} off {d.item_id ? `“${items.find((it) => it.id === d.item_id)?.description ?? 'a line'}”` : 'the whole invoice'}
+                  <span className="ml-2 font-semibold text-emerald-700">−${Number(d.amount).toFixed(2)}</span>
+                </span>
+                <button className="btn-ghost shrink-0" style={{ color: 'var(--status-danger)' }} disabled={busy} onClick={() => removeDiscount(d.id)}>Remove</button>
+              </div>
+            ))}
+            <form onSubmit={addDiscount} className="grid gap-2 md:grid-cols-6">
+              <input className="input md:col-span-2" placeholder="Label the customer sees *" value={disc.label} onChange={(e) => setDisc({ ...disc, label: e.target.value })} />
+              <select className="input" value={disc.kind} onChange={(e) => setDisc({ ...disc, kind: e.target.value as 'fixed' | 'percent' })}>
+                <option value="fixed">$ off</option>
+                <option value="percent">% off</option>
+              </select>
+              <input className="input" type="number" step="0.01" min="0" placeholder="Amount *" value={disc.value} onChange={(e) => setDisc({ ...disc, value: e.target.value })} />
+              <div className="flex gap-2 md:col-span-2">
+                <select className="input min-w-0" value={disc.item_id} onChange={(e) => setDisc({ ...disc, item_id: e.target.value })}>
+                  <option value="">Whole invoice</option>
+                  {items.map((it) => <option key={it.id} value={it.id}>{it.description}</option>)}
+                </select>
+                <button className="btn-primary" disabled={busy}>+</button>
+              </div>
+            </form>
+            {Number(invoice.discount_total ?? 0) > 0 && (
+              <p className="text-xs text-gray-400">${Number(invoice.discount_total).toFixed(2)} in discounts on this invoice. Reports track it as discounts given.</p>
             )}
           </div>
 

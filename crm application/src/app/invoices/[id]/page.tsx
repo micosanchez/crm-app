@@ -14,12 +14,16 @@ export default async function InvoiceDetail({ params }: { params: { id: string }
   await requireStaff(); // invoices are staff-only (RLS agrees); technicians land on /field
   const supabase = createClient();
   const [{ data: invoice }, { data: { user } }] = await Promise.all([
-    supabase.from('invoices').select('*, customers(id,name,email,address), invoice_items(*)').eq('id', params.id).single(),
+    supabase.from('invoices').select('*, customers(id,name,email,address), invoice_items(*), invoice_discounts(*)').eq('id', params.id).single(),
     supabase.auth.getUser(),
   ]);
 
   if (!invoice) return <p>Invoice not found.</p>;
   const inv = invoice as Invoice;
+  // sort_order (0074); ties keep the stored order, so older invoices list exactly as before
+  inv.invoice_items = [...(inv.invoice_items ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const discountsFor = (itemId: string | null) => (inv.invoice_discounts ?? []).filter((d) => d.item_id === itemId).sort((a, b) => a.sort_order - b.sort_order);
+  const discountTotal = Number(inv.discount_total ?? 0);
 
   const { data: me } = user ? await supabase.from('users').select('role').eq('id', user.id).single() : { data: null };
   const canEdit = me?.role === 'admin' || me?.role === 'dispatcher';
@@ -59,7 +63,7 @@ export default async function InvoiceDetail({ params }: { params: { id: string }
             </tr>
           </thead>
           <tbody>
-            {inv.invoice_items?.map((it) => (
+            {inv.invoice_items?.map((it) => [
               <tr key={it.id} className="border-b border-gray-100">
                 <td className="py-2 align-top capitalize">{it.kind}</td>
                 <td>
@@ -69,15 +73,29 @@ export default async function InvoiceDetail({ params }: { params: { id: string }
                 <td className="text-right align-top">{Number(it.quantity)}</td>
                 <td className="text-right align-top">${Number(it.unit_price).toFixed(2)}</td>
                 <td className="text-right align-top">${Number(it.amount).toFixed(2)}</td>
-              </tr>
-            ))}
+              </tr>,
+              ...discountsFor(it.id).map((d) => (
+                <tr key={d.id} className="border-b border-gray-100 text-emerald-700">
+                  <td />
+                  <td className="py-1 pl-3">{d.label}</td>
+                  <td /><td />
+                  <td className="text-right">−${Number(d.amount).toFixed(2)}</td>
+                </tr>
+              )),
+            ])}
           </tbody>
         </table>
         </div>
 
         <div className="mt-4 ml-auto w-48 space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>${Number(inv.subtotal).toFixed(2)}</span></div>
-          <div className="flex justify-between"><span className="text-gray-500">Tax ({(Number(inv.tax_rate) * 100).toFixed(1)}%)</span><span>${(Number(inv.subtotal) * Number(inv.tax_rate)).toFixed(2)}</span></div>
+          {discountsFor(null).map((d) => (
+            <div key={d.id} className="flex justify-between text-emerald-700"><span>{d.label}</span><span>−${Number(d.amount).toFixed(2)}</span></div>
+          ))}
+          {discountTotal > 0 && (inv.invoice_discounts ?? []).some((d) => d.item_id) && (
+            <div className="flex justify-between text-emerald-700"><span>Line discounts</span><span>−${(inv.invoice_discounts ?? []).filter((d) => d.item_id).reduce((a, d) => a + Number(d.amount), 0).toFixed(2)}</span></div>
+          )}
+          <div className="flex justify-between"><span className="text-gray-500">Tax ({(Number(inv.tax_rate) * 100).toFixed(1)}%)</span><span>${((Number(inv.subtotal) - discountTotal) * Number(inv.tax_rate)).toFixed(2)}</span></div>
           {Number(inv.tip ?? 0) > 0 && (
             <div className="flex justify-between"><span className="text-gray-500">Tip</span><span>${Number(inv.tip).toFixed(2)}</span></div>
           )}

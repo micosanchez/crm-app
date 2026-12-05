@@ -5,6 +5,19 @@ import { createClient } from '@/lib/supabase/client';
 import EstimateDocument, { DOC_CSS, type Doc, type Biz } from '@/components/EstimateDocument';
 import type { Estimate } from '@/lib/types';
 import { linkRequestQuote } from './requests/actions';
+import LineItemsEditor, { previewDoc, previewTotals, emptyLine, type EditLine, type EditDiscount } from './LineItemsEditor';
+
+/** Lines + discounts of an itemized quote, as the editor holds them. */
+function initialLines(estimate?: Estimate): { lines: EditLine[]; discounts: EditDiscount[] } {
+  if (!estimate?.itemized) return { lines: [], discounts: [] };
+  const items = [...(estimate.estimate_items ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id));
+  const lineOf = new Map(items.map((it, i) => [it.id, i + 1]));
+  return {
+    lines: items.map((it) => ({ title: it.description, description: it.details ?? '', quantity: String(Number(it.quantity)), unit_price: String(Number(it.unit_price)) })),
+    discounts: [...(estimate.estimate_discounts ?? [])].sort((a, b) => a.sort_order - b.sort_order)
+      .map((d) => ({ label: d.label, kind: d.kind, value: String(Number(d.value)), line: d.item_id ? (lineOf.get(d.item_id) ?? null) : null })),
+  };
+}
 
 export interface ComposerCustomer { id: string; name: string; phone?: string | null; address?: string | null }
 export interface ComposerPriceItem { id: string; name: string; default_price: number; description: string | null }
@@ -38,8 +51,9 @@ const toLocalInput = (iso?: string | null) => {
 };
 
 /* Driveway screen. Type a name, describe the job in one line, set a price, save.
-   Handles both CREATE (no estimate) and EDIT (existing draft/sent). Writes
-   first-class estimate columns (one line item, never itemized). The live preview
+   Handles both CREATE (no estimate) and EDIT (existing draft/sent). A plain quote is one
+   line (first-class estimate columns); "Itemize" switches to multiple lines + discounts,
+   saved through save_estimate_lines where the database computes every total. The live preview
    is the SAME component the customer signs on. Internal notes are visually
    locked and never leave this screen. */
 export interface ComposerPrefill {
@@ -81,6 +95,10 @@ export default function QuoteComposer({
   const [additionalTerms, setAdditionalTerms] = useState(estimate?.additional_terms ?? estimate?.comments ?? settings.default_additional_terms ?? '');
   const [internalNotes, setInternalNotes] = useState(estimate?.internal_notes ?? estimate?.notes ?? '');
   const [termsOpen, setTermsOpen] = useState(false);
+  const init = useMemo(() => initialLines(estimate), [estimate]);
+  const [itemized, setItemized] = useState(!!estimate?.itemized);
+  const [lines, setLines] = useState<EditLine[]>(init.lines);
+  const [discounts, setDiscounts] = useState<EditDiscount[]>(init.discounts);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,19 +128,31 @@ export default function QuoteComposer({
   const customerName = selected?.name ?? newCustomer?.name ?? null;
   const customerAddress = selected?.address ?? (newCustomer?.address || null);
 
-  const previewDoc: Doc = {
+  const itemizedPreview = itemized ? previewDoc(lines, discounts) : null;
+  const docPreview: Doc = {
     kind: 'estimate',
     number: estimate?.estimate_number ?? '—',
     status: estimate?.status ?? 'draft',
-    total: priceNum,
+    total: itemizedPreview ? itemizedPreview.t.total : priceNum,
     created_at: estimate?.created_at ?? new Date().toISOString(),
     customer_name: customerName,
     customer_address: customerAddress,
     valid_until: validUntil || null,
-    items: [{ description: lineItem || 'Job description', details: description || null, quantity: 1, unit_price: priceNum, amount: priceNum }],
+    items: itemizedPreview ? itemizedPreview.items
+      : [{ description: lineItem || 'Job description', details: description || null, quantity: 1, unit_price: priceNum, amount: priceNum }],
     payment_instructions: paymentTerms || null,
     comments: additionalTerms || null,
+    ...(itemizedPreview ? {
+      itemized: true, subtotal: itemizedPreview.t.subtotal, discount_total: itemizedPreview.t.discount_total,
+      discounts: itemizedPreview.discounts,
+    } : {}),
   };
+
+  function itemize() {
+    setLines([{ title: lineItem, description, quantity: '1', unit_price: price }, emptyLine()]);
+    setDiscounts([]);
+    setItemized(true);
+  }
 
   function pickExisting(c: ComposerCustomer) {
     setCustomerId(c.id);
@@ -140,6 +170,12 @@ export default function QuoteComposer({
   }
 
   function applyPriceItem(it: ComposerPriceItem) {
+    if (itemized) {
+      const add = { title: it.name, description: it.description ?? '', quantity: '1', unit_price: it.default_price ? String(it.default_price) : '' };
+      const blank = lines.findIndex((l) => !l.title.trim() && !l.unit_price);
+      setLines(blank >= 0 ? lines.map((l, k) => (k === blank ? add : l)) : [...lines, add]);
+      return;
+    }
     setLineItem(it.name);
     if (it.default_price) setPrice(String(it.default_price));
     if (it.description && !description.trim()) setDescription(it.description);
@@ -155,8 +191,25 @@ export default function QuoteComposer({
       return;
     }
     if (!customerId && !newCustomer?.name.trim()) { setError('Add a customer first.'); return; }
-    if (!lineItem.trim()) { setError('Give the job a one-line title.'); return; }
-    if (priceNum <= 0) { setError('Set a price.'); return; }
+    // itemized: drop untouched blank lines/discounts, then check the math the way the server will
+    const useLines = lines.filter((l, i) => i === 0 || l.title.trim() || l.unit_price);
+    const useDiscounts = discounts.filter((d) => d.label.trim() || Number(d.value) > 0);
+    if (itemized) {
+      const missing = useLines.findIndex((l) => !l.title.trim());
+      if (missing >= 0) { setError(`Line ${missing + 1} needs a title.`); return; }
+      const noPrice = useLines.findIndex((l) => l.unit_price === '');
+      if (noPrice >= 0) { setError(`Line ${noPrice + 1} needs a price.`); return; }
+      const noLabel = useDiscounts.findIndex((d) => !d.label.trim());
+      if (noLabel >= 0) { setError(`Discount ${noLabel + 1} needs a label the customer will see.`); return; }
+      const noValue = useDiscounts.findIndex((d) => !(Number(d.value) > 0));
+      if (noValue >= 0) { setError(`Discount ${noValue + 1} needs an amount.`); return; }
+      const { t, problem } = previewTotals(useLines, useDiscounts);
+      if (problem) { setError(problem); return; }
+      if (t.total <= 0) { setError('The total has to be more than $0.'); return; }
+    } else {
+      if (!lineItem.trim()) { setError('Give the job a one-line title.'); return; }
+      if (priceNum <= 0) { setError('Set a price.'); return; }
+    }
     if (dupe) { setError(`A customer named "${dupe.name}" is already on file — pick them instead of creating a duplicate.`); return; }
 
     setBusy(true);
@@ -173,12 +226,22 @@ export default function QuoteComposer({
       custId = cust.id;
     }
 
+    const linesPayload = useLines.map((l) => ({
+      title: l.title.trim(), description: l.description.trim() || null,
+      quantity: Number(l.quantity) || 1, unit_price: Number(l.unit_price) || 0,
+    }));
+    const discountsPayload = useDiscounts.map((d) => ({ label: d.label.trim(), kind: d.kind, value: Number(d.value), line: d.line }));
+    const saveLines = async (id: string) => {
+      const { error: lErr } = await supabase.rpc('save_estimate_lines', { p_estimate_id: id, p_items: linesPayload, p_discounts: discountsPayload });
+      return lErr;
+    };
+    // An itemized quote's total comes from save_estimate_lines (the database); never sent from here.
+    const lineFields = itemized
+      ? { line_item: linesPayload[0]!.title, description: linesPayload[0]!.description }
+      : { line_item: lineItem.trim(), description: description.trim() || null, total: priceNum, subtotal: priceNum };
     const fields = {
       customer_id: custId,
-      line_item: lineItem.trim(),
-      description: description.trim() || null,
-      total: priceNum,
-      subtotal: priceNum,
+      ...lineFields,
       valid_until: validUntil || null,
       scheduled_start: scheduledStart ? new Date(scheduledStart).toISOString() : null,
       payment_terms: paymentTerms.trim() || null,
@@ -188,8 +251,12 @@ export default function QuoteComposer({
 
     if (editing && estimate) {
       const { error: uErr } = await supabase.from('estimates').update(fields).eq('id', estimate.id);
+      if (uErr) { setBusy(false); setError(`Couldn't save: ${uErr.message}`); return; }
+      if (itemized) {
+        const lErr = await saveLines(estimate.id);
+        if (lErr) { setBusy(false); setError(`Couldn't save the lines: ${lErr.message}`); return; }
+      }
       setBusy(false);
-      if (uErr) { setError(`Couldn't save: ${uErr.message}`); return; }
       setSaved(true);
       router.refresh();
       return;
@@ -200,8 +267,16 @@ export default function QuoteComposer({
       .insert({ ...fields, status: 'draft' })
       .select('id')
       .single();
+    if (eErr || !est) { setBusy(false); setError(`Couldn't create the quote: ${eErr?.message ?? 'unknown error'}`); return; }
+    if (itemized) {
+      const lErr = await saveLines(est.id);
+      if (lErr) {
+        setBusy(false);
+        setError(`The quote was saved, but its lines weren't: ${lErr.message}. Open it from Estimates to fix them.`);
+        return;
+      }
+    }
     setBusy(false);
-    if (eErr || !est) { setError(`Couldn't create the quote: ${eErr?.message ?? 'unknown error'}`); return; }
     // Built from a request: link the two so each screen points at the other.
     // A failure here must not lose the quote that was just saved.
     if (requestId) { try { await linkRequestQuote(requestId, est.id); } catch { /* quote is saved regardless */ } }
@@ -302,19 +377,30 @@ export default function QuoteComposer({
               </div>
             </div>
           )}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wide text-gray-400">The job</label>
-            <input className="input mt-1 w-full text-lg" placeholder="e.g. Garage cleanout & haul-away" value={lineItem} onChange={(e) => setLineItem(e.target.value)} />
-          </div>
-          <textarea className="input w-full" rows={3} placeholder="A sentence or two the customer will read (optional)." value={description} onChange={(e) => setDescription(e.target.value)} />
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <label className="block text-xs font-bold uppercase tracking-wide text-gray-400">Price</label>
-              <div className="relative mt-1">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-gray-400">$</span>
-                <input className="input w-full pl-7 text-xl font-bold" inputMode="decimal" placeholder="0.00" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ''))} />
+          {itemized ? (
+            <LineItemsEditor lines={lines} discounts={discounts} onChange={(l, d) => { setLines(l); setDiscounts(d); }} />
+          ) : (
+            <>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-gray-400">The job</label>
+                  <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={itemize}>Itemize · add lines or a discount</button>
+                </div>
+                <input className="input mt-1 w-full text-lg" placeholder="e.g. Garage cleanout & haul-away" value={lineItem} onChange={(e) => setLineItem(e.target.value)} />
               </div>
-            </div>
+              <textarea className="input w-full" rows={3} placeholder="A sentence or two the customer will read (optional)." value={description} onChange={(e) => setDescription(e.target.value)} />
+            </>
+          )}
+          <div className="flex gap-3">
+            {!itemized && (
+              <div className="flex-1">
+                <label className="block text-xs font-bold uppercase tracking-wide text-gray-400">Price</label>
+                <div className="relative mt-1">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-gray-400">$</span>
+                  <input className="input w-full pl-7 text-xl font-bold" inputMode="decimal" placeholder="0.00" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ''))} />
+                </div>
+              </div>
+            )}
             <div className="flex-1">
               <label className="block text-xs font-bold uppercase tracking-wide text-gray-400">Valid until</label>
               <input className="input mt-1 w-full" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
@@ -369,7 +455,7 @@ export default function QuoteComposer({
         <div className="sjhc-sign preview">
           <style>{DOC_CSS}</style>
           <EstimateDocument
-            doc={previewDoc}
+            doc={docPreview}
             kind="estimate"
             biz={previewBiz}
             signSlot={
