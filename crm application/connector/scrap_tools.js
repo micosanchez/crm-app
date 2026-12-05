@@ -73,5 +73,75 @@ function registerScrapTools(server, dbc, env) {
     if (error) return fail("db_error", error.message);
     return ok({ deleted: preview });
   }));
+  // Bundle-only reports (job_profitability, revenue_summary, dashboard_summary) compute in JS; wrap their
+  // handlers so they carry scrap too. Registered last, so the originals exist.
+  const reg = server._registeredTools ?? {};
+  const wrap = (name, fn) => {
+    const t = reg[name];
+    if (!t) return;
+    const key = typeof t.handler === "function" ? "handler" : "callback";
+    const orig = t[key];
+    if (typeof orig !== "function") return;
+    t[key] = async (args, extra) => {
+      const res = await orig(args, extra);
+      try {
+        const c = res?.content?.[0];
+        if (!c || c.type !== "text") return res;
+        const obj = JSON.parse(c.text);
+        if (!obj?.ok || !obj.data) return res;
+        await fn(obj.data, args ?? {});
+        c.text = JSON.stringify(obj, null, 1);
+        if (res.structuredContent) res.structuredContent = obj;
+      } catch (e) { /* leave the original answer untouched */ }
+      return res;
+    };
+  };
+  const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+  const scrapBetween = async (from, to) => {
+    let q = dbc.from("scrap_sales").select("amount").is("deleted_at", null).eq("is_test", false);
+    if (from) q = q.gte("sold_on", from);
+    if (to) q = q.lte("sold_on", to);
+    const { data } = await q;
+    return r2((data ?? []).reduce((s, r) => s + Number(r.amount), 0));
+  };
+  wrap("job_profitability", async (d) => {
+    const jobs = Array.isArray(d.jobs) ? d.jobs : [];
+    const ids = jobs.map((j) => j.job_id).filter(Boolean);
+    const { data } = ids.length ? await dbc.from("scrap_sales").select("job_id, amount").in("job_id", ids).is("deleted_at", null).eq("is_test", false) : { data: [] };
+    const by = new Map();
+    for (const r of data ?? []) by.set(r.job_id, (by.get(r.job_id) ?? 0) + Number(r.amount));
+    let tot = 0;
+    // Payroll expenses generated from logged hours (labor_entry_id set) are already in crew_from_logged_hours; drop the double count.
+    const { data: lx } = ids.length ? await dbc.from("expenses").select("job_id, amount").in("job_id", ids).is("deleted_at", null).not("labor_entry_id", "is", null) : { data: [] };
+    const dup = new Map();
+    for (const r of lx ?? []) dup.set(r.job_id, (dup.get(r.job_id) ?? 0) + Number(r.amount));
+    let dupTot = 0;
+    for (const j of jobs) {
+      const sc = r2(by.get(j.job_id) ?? 0);
+      const dx = r2(dup.get(j.job_id) ?? 0);
+      if (dx > 0 && j.costs && typeof j.costs.total === "number") { j.costs.crew_from_expenses = r2(Number(j.costs.crew_from_expenses ?? 0) - dx); j.costs.total = r2(j.costs.total - dx); if (typeof j.profit === "number") j.profit = r2(j.profit + dx); dupTot += dx; }
+      j.scrap_income = sc; tot += sc;
+      if (typeof j.profit === "number") { j.profit = r2(j.profit + sc); const base = Number(j.collected ?? 0) + sc; j.margin_pct = Number(j.collected ?? 0) > 0 ? Math.round(j.profit / base * 1000) / 10 : null; }
+      if (typeof j.billed === "number" && j.costs && typeof j.costs.total === "number") j.profit_once_paid = r2(j.billed + sc - j.costs.total);
+    }
+    if (d.totals) {
+      d.totals.scrap_income = r2(tot);
+      if (dupTot > 0) { if (typeof d.totals.costs === "number") d.totals.costs = r2(d.totals.costs - dupTot); if (typeof d.totals.profit === "number") d.totals.profit = r2(d.totals.profit + dupTot); }
+      if (typeof d.totals.profit === "number") { d.totals.profit = r2(d.totals.profit + tot); const base = Number(d.totals.collected ?? 0) + tot; d.totals.margin_pct = Number(d.totals.collected ?? 0) > 0 ? Math.round(d.totals.profit / base * 1000) / 10 : null; }
+    }
+    d.note = (d.note ? d.note + " " : "") + "Scrap income is residual income: it is added to profit and never appears on an invoice.";
+  });
+  wrap("revenue_summary", async (d) => {
+    const sc = await scrapBetween(d.from, d.to);
+    d.scrap_income = sc;
+    d.total_income = r2(Number(d.collected ?? 0) + Number(d.rental_revenue ?? 0) + sc);
+  });
+  wrap("dashboard_summary", async (d) => {
+    if (!d.month_to_date) return;
+    const today = d.today ?? new Date().toLocaleDateString("en-CA", { timeZone: "America/Detroit" });
+    const sc = await scrapBetween(today.slice(0, 8) + "01", today);
+    d.month_to_date.scrap_income = sc;
+    if (typeof d.month_to_date.net === "number") d.month_to_date.net = r2(d.month_to_date.net + sc);
+  });
 }
 __name(registerScrapTools, "registerScrapTools");

@@ -14,7 +14,7 @@ def rep(a, b, label=''):
         print('anchor not unique/missing:', label or a[:80], s.count(a)); fails += 1; return
     s = s.replace(a, b)
 
-SCRAP = 'scrap: external_exports.object({ amount: external_exports.number().positive().describe("What the scrap yard paid, in dollars"), material: external_exports.string().optional(), weight_lbs: external_exports.number().min(0).optional(), sold_to: external_exports.string().optional().describe("Scrap yard"), sold_on: external_exports.string().optional().describe("YYYY-MM-DD, default the completed date"), paid_with: external_exports.string().optional(), notes: external_exports.string().optional() }).optional().describe("Scrap metal sold from this job: residual income, counted in job profit and reports, never on the invoice")'
+SCRAP = 'scrap: SCRAP_IN.optional().describe("Scrap metal sold from this job: residual income, counted in job profit and reports, never on the invoice")'
 
 mod = (S / 'scrap_tools.js').read_text()
 rep('// src/server.ts\nfunction buildServer(env) {', mod + '\n// src/server.ts\nfunction buildServer(env) {', 'module')
