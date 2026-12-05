@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 
 /**
  * POST /api/invoices  { job_id }
- * Auto-generates a draft invoice from a job, seeding a labor line item
+ * Auto-generates a draft invoice from a job: the accepted itemized quote's lines and
+ * discounts when there is one at the job's price, otherwise one labor line item
  * from the job's estimated value, and advances the job to "invoiced".
  * Admin/dispatcher only; idempotent — a job can only ever have one invoice
  * from this route (double-taps and retries return the existing one).
@@ -59,7 +60,9 @@ export async function POST(req: NextRequest) {
     .single();
   if (invErr) return NextResponse.json({ error: invErr.message }, { status: 400 });
 
-  if (job.estimated_value) {
+  // An accepted itemized quote carries its lines + discounts in (database-side, totals included).
+  const { data: seeded } = await supabase.rpc('seed_invoice_from_quote', { p_invoice_id: invoice.id });
+  if (!seeded && job.estimated_value) {
     await supabase.from('invoice_items').insert({
       invoice_id: invoice.id,
       kind: 'labor',

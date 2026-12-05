@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 
 /* ---------- Types ---------- */
-export interface DocItem { description: string; details?: string | null; quantity: number; unit_price: number; amount: number }
+export interface DocDiscountLine { label: string; amount: number }
+export interface DocItem {
+  description: string; details?: string | null; quantity: number; unit_price: number; amount: number;
+  /** discounts applied to just this line (itemized quotes/invoices) */
+  discounts?: DocDiscountLine[];
+}
 export interface Biz {
   name?: string | null; tagline?: string | null; phone?: string | null; email?: string | null;
   website?: string | null; area?: string | null; monogram?: string | null;
@@ -15,6 +20,12 @@ export interface Doc {
   payment_instructions?: string | null; comments?: string | null;
   biz?: Biz | null;
   view_count?: number;
+  /** Present only on itemized documents (0074). Legacy documents leave these out and render as before. */
+  itemized?: boolean;
+  subtotal?: number;
+  discount_total?: number;
+  /** whole-document discounts, shown in the totals box */
+  discounts?: DocDiscountLine[];
 }
 
 /* ---------- Default business identity (fallback when settings not loaded). ---------- */
@@ -99,6 +110,12 @@ export const DOC_CSS = `
 .sjhc-sign .qty{font-size:clamp(14px,3.7vw,16px);color:#4a4540}
 .sjhc-sign .amt{font-size:clamp(14px,3.7vw,16px);color:var(--ink);font-weight:600}
 .sjhc-sign colgroup .cdesc{width:62%}
+.sjhc-sign tr.has-disc td{border-bottom:none;padding-bottom:6px}
+.sjhc-sign tr.disc td{padding:0 0 14px;border-bottom:1px solid var(--line);color:#1e7a56;font-size:clamp(14px,3.7vw,15.5px)}
+.sjhc-sign tr.disc.more td{padding-bottom:6px;border-bottom:none}
+.sjhc-sign tr.disc .dl{padding-left:14px;position:relative}
+.sjhc-sign tr.disc .dl::before{content:"";position:absolute;left:2px;top:.55em;width:7px;height:2px;background:#1e7a56;border-radius:1px}
+.sjhc-sign .total .row.save{color:#1e7a56}
 .sjhc-sign .total-wrap{display:flex;justify-content:flex-end;padding:clamp(14px,3.5vw,20px) clamp(20px,5vw,34px)}
 .sjhc-sign .total{min-width:min(72%,300px);border:2px solid var(--maroon);border-radius:12px;overflow:hidden}
 .sjhc-sign .total .row{display:flex;justify-content:space-between;padding:11px 18px;font-size:14px;color:#4a4540}
@@ -149,7 +166,10 @@ export default function EstimateDocument({
   const isInvoice = kind === 'invoice';
   const label = isInvoice ? 'Invoice' : 'Estimate';
   const prefix = isInvoice ? 'INV' : 'EST';
-  const subtotal = doc.items.reduce((s, it) => s + Number(it.amount || 0), 0);
+  const subtotal = doc.subtotal != null ? Number(doc.subtotal) : doc.items.reduce((s, it) => s + Number(it.amount || 0), 0);
+  const lineDiscounts = doc.items.reduce((s, it) => s + (it.discounts ?? []).reduce((a, d) => a + Number(d.amount || 0), 0), 0);
+  const wholeDiscounts = (doc.discounts ?? []).filter((d) => Number(d.amount) > 0);
+  const minus = (n: number) => `−${money(n)}`;
   const tip = Number(doc.tip ?? 0);
   const expired = !!(!doc.signed_at && doc.valid_until && doc.valid_until < new Date().toISOString().slice(0, 10));
 
@@ -225,16 +245,26 @@ export default function EstimateDocument({
             <tr><th>Description</th><th className="r">Qty</th><th className="r">Amount</th></tr>
           </thead>
           <tbody>
-            {doc.items.map((it, i) => (
-              <tr key={i}>
-                <td>
-                  <div className="it-title">{it.description}</div>
-                  {it.details && <div className="it-desc">{it.details}</div>}
-                </td>
-                <td className="r qty">{Number(it.quantity)}</td>
-                <td className="r amt">{money(it.amount)}</td>
-              </tr>
-            ))}
+            {doc.items.map((it, i) => {
+              const ds = (it.discounts ?? []).filter((d) => Number(d.amount) > 0);
+              return [
+                <tr key={i} className={ds.length ? 'has-disc' : undefined}>
+                  <td>
+                    <div className="it-title">{it.description}</div>
+                    {it.details && <div className="it-desc">{it.details}</div>}
+                  </td>
+                  <td className="r qty">{Number(it.quantity)}</td>
+                  <td className="r amt">{money(it.amount)}</td>
+                </tr>,
+                ...ds.map((d, k) => (
+                  <tr key={`${i}-d${k}`} className={`disc${k < ds.length - 1 ? ' more' : ''}`}>
+                    <td className="dl">{d.label}</td>
+                    <td />
+                    <td className="r">{minus(Number(d.amount))}</td>
+                  </tr>
+                )),
+              ];
+            })}
           </tbody>
         </table>
       </div>
@@ -243,6 +273,8 @@ export default function EstimateDocument({
       <div className="total-wrap">
         <div className="total">
           <div className="row"><span>Subtotal</span><span>{money(subtotal)}</span></div>
+          {lineDiscounts > 0 && <div className="row save"><span>{wholeDiscounts.length ? 'Line discounts' : 'Discounts'}</span><span>{minus(lineDiscounts)}</span></div>}
+          {wholeDiscounts.map((d, k) => <div key={k} className="row save"><span>{d.label}</span><span>{minus(Number(d.amount))}</span></div>)}
           {isInvoice && tip > 0 && <div className="row"><span>Tip — thank you!</span><span>{money(tip)}</span></div>}
           <div className="grand"><span className="k">Total</span><span className="v">{money(doc.total)}</span></div>
         </div>

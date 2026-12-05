@@ -90,6 +90,22 @@ export interface Invoice {
   view_count?: number;
   customers?: Pick<Customer, 'id' | 'name' | 'email' | 'address'>;
   invoice_items?: InvoiceItem[];
+  /** 0074: discounts (fixed or percent, whole invoice or one line); totals are the server's */
+  itemized?: boolean;
+  discount_total?: number;
+  source_estimate_id?: string | null;
+  invoice_discounts?: DocDiscount[];
+}
+
+/** A discount row on a quote or invoice (0074). amount is computed by the database. */
+export interface DocDiscount {
+  id: string;
+  item_id: string | null;
+  label: string;
+  kind: 'fixed' | 'percent';
+  value: number;
+  amount: number;
+  sort_order: number;
 }
 
 export interface InvoiceItem {
@@ -101,6 +117,7 @@ export interface InvoiceItem {
   quantity: number;
   unit_price: number;
   amount: number;
+  sort_order?: number;
 }
 
 export type PaymentMethod = 'cash' | 'check' | 'venmo' | 'cash_app' | 'zelle' | 'stripe_card' | 'stripe_ach' | 'bank_transfer' | 'card' | 'other' | 'unknown_legacy';
@@ -207,6 +224,10 @@ export interface Estimate {
   view_count?: number;
   customers?: Pick<Customer, 'id' | 'name'>;
   estimate_items?: EstimateItem[];
+  /** 0074: true once the quote has real line items / discounts (save_estimate_lines) */
+  itemized?: boolean;
+  discount_total?: number;
+  estimate_discounts?: DocDiscount[];
 }
 
 export interface EstimateItem {
@@ -217,6 +238,7 @@ export interface EstimateItem {
   quantity: number;
   unit_price: number;
   amount: number;
+  sort_order?: number;
 }
 
 export type PaidWith = 'bluevine' | 'credit_card' | 'cash' | 'cash_app' | 'venmo' | 'zelle' | 'other';

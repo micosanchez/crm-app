@@ -80,7 +80,7 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
     );
   }
 
-  const [{ data: job }, { data: history }, { data: notes }, { data: invoice }, { data: team }, { data: assignments }, { data: expenses }, { data: scrap }, { data: jp }] = await Promise.all([
+  const [{ data: job }, { data: history }, { data: notes }, { data: invoice }, { data: team }, { data: assignments }, { data: expenses }, { data: scrap }, { data: jp }, { data: quote }] = await Promise.all([
     supabase.from('jobs').select('*, customers(id,name,phone,address)').eq('id', params.id).single(),
     supabase.from('job_status_history').select('*').eq('job_id', params.id).order('changed_at', { ascending: false }),
     supabase.from('notes').select('*').eq('entity_type', 'job').eq('entity_id', params.id).order('created_at', { ascending: false }),
@@ -90,6 +90,9 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
     supabase.from('expenses').select('id,category,amount,vendor,description,incurred_on,receipt_url').eq('job_id', params.id).order('incurred_on', { ascending: false }),
     supabase.from('scrap_sales').select('id,amount,sold_on,material,weight_lbs,sold_to,notes').eq('job_id', params.id).is('deleted_at', null).order('sold_on', { ascending: false }),
     supabase.from('job_profitability').select('costs,helper_labor,helper_hours').eq('job_id', params.id).maybeSingle(),
+    // The accepted quote's lines + discounts (itemized quotes, 0074) carry onto the job screen.
+    supabase.from('estimates').select('id,estimate_number,itemized,subtotal,discount_total,total,estimate_items(id,description,details,quantity,unit_price,amount,sort_order),estimate_discounts(id,item_id,label,amount,sort_order)')
+      .eq('job_id', params.id).eq('itemized', true).is('deleted_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   if (!job) return <p>Job not found.</p>;
@@ -128,6 +131,8 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
         {j.description && <p className="mt-2 text-sm">{j.description}</p>}
         {j.estimated_value != null && <p className="mt-1 font-semibold text-brand-700">Est. ${Number(j.estimated_value).toFixed(2)}</p>}
       </div>
+
+      {quote && <QuotedLines q={quote as QuoteLines} />}
 
       <div className="flex flex-wrap gap-2">
         <JobActions job={j} hasInvoice={!!inv} invoiceId={inv?.id} isStaff />
@@ -234,5 +239,39 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
         </div>
       </section>
     </div>
+  );
+}
+
+type QuoteLines = {
+  id: string; estimate_number: number; subtotal: number; discount_total: number; total: number;
+  estimate_items: { id: string; description: string; details: string | null; quantity: number; unit_price: number; amount: number; sort_order: number }[];
+  estimate_discounts: { id: string; item_id: string | null; label: string; amount: number; sort_order: number }[];
+};
+
+function QuotedLines({ q }: { q: QuoteLines }) {
+  const items = [...q.estimate_items].sort((a, b) => a.sort_order - b.sort_order);
+  const ds = [...q.estimate_discounts].sort((a, b) => a.sort_order - b.sort_order);
+  return (
+    <section className="card space-y-1 text-sm">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Quoted lines</h2>
+        <Link href={`/estimates/${q.id}`} className="text-xs text-brand-600 hover:underline">Quote #{q.estimate_number} →</Link>
+      </div>
+      {items.map((it) => (
+        <div key={it.id}>
+          <div className="flex justify-between gap-2">
+            <span className="min-w-0">{it.description}{Number(it.quantity) !== 1 && <span className="text-gray-400"> · {Number(it.quantity)} × {money2(it.unit_price)}</span>}</span>
+            <span className="tabular-nums">{money2(it.amount)}</span>
+          </div>
+          {ds.filter((d) => d.item_id === it.id).map((d) => (
+            <div key={d.id} className="flex justify-between pl-3 text-emerald-700"><span>{d.label}</span><span className="tabular-nums">−{money2(d.amount)}</span></div>
+          ))}
+        </div>
+      ))}
+      {ds.filter((d) => !d.item_id).map((d) => (
+        <div key={d.id} className="flex justify-between text-emerald-700"><span>{d.label}</span><span className="tabular-nums">−{money2(d.amount)}</span></div>
+      ))}
+      <div className="flex justify-between border-t pt-1 font-semibold"><span>Total{Number(q.discount_total) > 0 && <span className="font-normal text-gray-400"> · {money2(q.discount_total)} discounted</span>}</span><span className="tabular-nums">{money2(q.total)}</span></div>
+    </section>
   );
 }

@@ -5,7 +5,7 @@ import ToteDiscountNotice, { type ToteDiscount } from '@/components/ToteDiscount
 import QuoteComposer, { type ComposerCustomer, type ComposerSettings, type ComposerPriceItem } from '../QuoteComposer';
 import { requireStaff } from '@/lib/auth';
 import { fmtDate } from '@/lib/dates';
-import type { Estimate } from '@/lib/types';
+import type { Estimate, EstimateItem, DocDiscount } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,7 @@ export default async function EstimateDetail({ params }: { params: { id: string 
   await requireStaff();
   const supabase = createClient();
   const [{ data: estimate }, { data: customers }, { data: settings }, { data: priceItems }] = await Promise.all([
-    supabase.from('estimates').select('*, customers(id,name), estimate_items(*)').eq('id', params.id).single(),
+    supabase.from('estimates').select('*, customers(id,name), estimate_items(*), estimate_discounts(*)').eq('id', params.id).single(),
     supabase.from('customers').select('id,name,phone,address').order('name'),
     supabase.from('business_settings').select('*').eq('id', true).maybeSingle(),
     supabase.from('service_items').select('id,name,default_price,description').eq('active', true).order('name'),
@@ -68,7 +68,11 @@ export default async function EstimateDetail({ params }: { params: { id: string 
           <table className="w-full text-sm">
             <thead><tr className="border-b text-left text-xs uppercase text-gray-400"><th className="py-2">Description</th><th className="text-right">Qty</th><th className="text-right">Amount</th></tr></thead>
             <tbody>
-              {est.line_item ? (
+              {est.itemized ? (
+                [...(est.estimate_items ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map((it) => (
+                  <ItemizedRow key={it.id} it={it} discounts={(est.estimate_discounts ?? []).filter((d) => d.item_id === it.id)} />
+                ))
+              ) : est.line_item ? (
                 <tr className="border-b border-gray-100">
                   <td className="py-2">
                     <p className="font-semibold">{est.line_item}</p>
@@ -91,7 +95,18 @@ export default async function EstimateDetail({ params }: { params: { id: string 
               )}
             </tbody>
           </table>
-          <div className="mt-4 ml-auto w-48 text-sm">
+          <div className="mt-4 ml-auto w-56 space-y-1 text-sm">
+            {est.itemized && (
+              <>
+                <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>${Number(est.subtotal).toFixed(2)}</span></div>
+                {(est.estimate_discounts ?? []).filter((d) => !d.item_id).map((d) => (
+                  <div key={d.id} className="flex justify-between text-emerald-700"><span>{d.label}</span><span>−${Number(d.amount).toFixed(2)}</span></div>
+                ))}
+                {Number(est.discount_total ?? 0) > 0 && (
+                  <div className="flex justify-between text-xs text-gray-400"><span>Discounts given</span><span>${Number(est.discount_total).toFixed(2)}</span></div>
+                )}
+              </>
+            )}
             <div className="flex justify-between border-t pt-1 font-bold"><span>Total</span><span>${Number(est.total).toFixed(2)}</span></div>
           </div>
           {(est.payment_terms ?? est.payment_instructions) && (
@@ -117,5 +132,27 @@ export default async function EstimateDetail({ params }: { params: { id: string 
         customerFirstName={(custRecord?.name ?? est.customers?.name ?? '').trim().split(' ')[0] || null}
       />
     </div>
+  );
+}
+
+function ItemizedRow({ it, discounts }: { it: EstimateItem; discounts: DocDiscount[] }) {
+  return (
+    <>
+      <tr className={discounts.length ? '' : 'border-b border-gray-100'}>
+        <td className="py-2">
+          <p className="font-semibold">{it.description}</p>
+          {it.details && <p className="mt-0.5 whitespace-pre-wrap text-xs text-gray-500">{it.details}</p>}
+        </td>
+        <td className="text-right align-top">{Number(it.quantity)}</td>
+        <td className="text-right align-top">${Number(it.amount).toFixed(2)}</td>
+      </tr>
+      {discounts.map((d, k) => (
+        <tr key={d.id} className={k === discounts.length - 1 ? 'border-b border-gray-100' : ''}>
+          <td className="pb-2 pl-3 text-emerald-700">{d.label}</td>
+          <td />
+          <td className="pb-2 text-right text-emerald-700">−${Number(d.amount).toFixed(2)}</td>
+        </tr>
+      ))}
+    </>
   );
 }
