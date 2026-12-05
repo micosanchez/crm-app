@@ -6,6 +6,7 @@ import PhotoSection from '@/components/PhotoSection';
 import JobActions from './JobActions';
 import JobEditForm from './JobEditForm';
 import CrewAssign from './CrewAssign';
+import ScrapSection, { type ScrapSale } from './ScrapSection';
 import { getRole } from '@/lib/auth';
 import { fmtDateTime } from '@/lib/dates';
 import { money, money2, collectedOn } from '@/lib/money';
@@ -79,7 +80,7 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
     );
   }
 
-  const [{ data: job }, { data: history }, { data: notes }, { data: invoice }, { data: team }, { data: assignments }, { data: expenses }] = await Promise.all([
+  const [{ data: job }, { data: history }, { data: notes }, { data: invoice }, { data: team }, { data: assignments }, { data: expenses }, { data: scrap }, { data: jp }] = await Promise.all([
     supabase.from('jobs').select('*, customers(id,name,phone,address)').eq('id', params.id).single(),
     supabase.from('job_status_history').select('*').eq('job_id', params.id).order('changed_at', { ascending: false }),
     supabase.from('notes').select('*').eq('entity_type', 'job').eq('entity_id', params.id).order('created_at', { ascending: false }),
@@ -87,6 +88,8 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
     supabase.from('users').select('id,full_name,email').eq('is_active', true).order('full_name'),
     supabase.from('job_assignments').select('user_id').eq('job_id', params.id),
     supabase.from('expenses').select('id,category,amount,vendor,description,incurred_on,receipt_url').eq('job_id', params.id).order('incurred_on', { ascending: false }),
+    supabase.from('scrap_sales').select('id,amount,sold_on,material,weight_lbs,sold_to,notes').eq('job_id', params.id).is('deleted_at', null).order('sold_on', { ascending: false }),
+    supabase.from('job_profitability').select('costs,helper_labor,helper_hours').eq('job_id', params.id).maybeSingle(),
   ]);
 
   if (!job) return <p>Job not found.</p>;
@@ -97,9 +100,16 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
   // ----- Job P&L -----
   const collected = inv ? collectedOn(inv) : 0;
   const billed = inv ? Number(inv.total) : 0;
-  const costs = jobExpenses.reduce((s, e) => s + Number(e.amount), 0);
-  const profit = collected - costs;
-  const margin = collected > 0 ? Math.round((profit / collected) * 100) : null;
+  const scrapSales = (scrap as ScrapSale[] | null) ?? [];
+  const scrapTotal = scrapSales.reduce((s, x) => s + Number(x.amount), 0);
+  // Costs as job profitability counts them (expenses + logged helper hours + allocated dump tickets); falls back to expenses.
+  const jpRow = jp as { costs: number | string; helper_labor: number | string; helper_hours: number | string } | null;
+  const helperLabor = jpRow ? Number(jpRow.helper_labor) : 0;
+  const costs = jpRow ? Number(jpRow.costs) : jobExpenses.reduce((s, e) => s + Number(e.amount), 0);
+  // Scrap is residual income: in profit, never on the customer's quote or invoice.
+  const profit = collected + scrapTotal - costs;
+  const margin = collected + scrapTotal > 0 ? Math.round((profit / (collected + scrapTotal)) * 100) : null;
+  const billedProfit = billed + scrapTotal - costs;
 
   return (
     <div className="space-y-6">
@@ -142,21 +152,27 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
         <section>
           <h2 className="mb-2 font-semibold">Job P&amp;L</h2>
           <div className="overflow-hidden rounded-lg" style={{ border: '1px solid var(--border-subtle)' }}>
-            <div className="grid grid-cols-3 gap-px" style={{ background: 'var(--border-subtle)' }}>
+            <div className="grid grid-cols-2 gap-px sm:grid-cols-4" style={{ background: 'var(--border-subtle)' }}>
               <div className="flex flex-col gap-1 bg-surface px-4 py-3.5">
                 <p className="panel-label">Collected</p>
                 <p className="metric text-[22px] font-bold leading-none" style={{ color: 'var(--brand-text)' }}>{money(collected)}</p>
                 {billed > collected && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{money(billed)} billed</p>}
               </div>
               <div className="flex flex-col gap-1 bg-surface px-4 py-3.5">
+                <p className="panel-label">Scrap</p>
+                <p className="metric text-[22px] font-bold leading-none" style={{ color: 'var(--status-success)' }}>{money(scrapTotal)}</p>
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{scrapSales.length} sale{scrapSales.length === 1 ? '' : 's'} · not on invoice</p>
+              </div>
+              <div className="flex flex-col gap-1 bg-surface px-4 py-3.5">
                 <p className="panel-label">Job costs</p>
                 <p className="metric text-[22px] font-bold leading-none" style={{ color: 'var(--status-danger)' }}>{money(costs)}</p>
-                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{jobExpenses.length} expense{jobExpenses.length === 1 ? '' : 's'}</p>
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{jobExpenses.length} expense{jobExpenses.length === 1 ? '' : 's'}{helperLabor > 0 && ` + ${money(helperLabor)} crew hours`}</p>
               </div>
               <div className="flex flex-col gap-1 bg-surface px-4 py-3.5">
                 <p className="panel-label">Profit</p>
                 <p className="metric text-[22px] font-bold leading-none" style={{ color: profit >= 0 ? 'var(--status-success)' : 'var(--status-danger)' }}>{money(profit)}</p>
                 {margin != null && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{margin}% margin</p>}
+                {billed > collected && <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{money(billedProfit)} once paid</p>}
               </div>
             </div>
 
@@ -171,6 +187,8 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
                 </div>
               ))}
             </div>
+
+            <ScrapSection jobId={j.id} sales={scrapSales} />
 
             <Link href="/expenses" className="block border-t px-4 py-2.5 text-center text-sm font-medium text-brand-600 hover:bg-gray-50" style={{ borderColor: 'var(--border-subtle)' }}>
               + Add an expense to this job

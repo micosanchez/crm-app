@@ -28,18 +28,19 @@ function Bar({ label, value, max, display, href, tone }: { label: string; value:
 type PaidInv = { total: number | string; customer_id: string; job_id: string | null; customers: { id: string; name: string } | null };
 type JobRow = { id: string; lead_source: string | null; service: string; status: string };
 type ExpRow = { category: string; amount: number | string; vendor: string | null; incurred_on: string };
-type ProfitRow = { service: string; revenue: number | string; costs: number | string; profit: number | string };
+type ProfitRow = { service: string; revenue: number | string; costs: number | string; profit: number | string; scrap_income: number | string | null };
 
 export default async function ReportsPage() {
   await requireStaff();
   const supabase = createClient();
 
-  const [{ data: paid }, { data: jobs }, { data: expenses }, { data: estimates }, { data: profit }] = await Promise.all([
+  const [{ data: paid }, { data: jobs }, { data: expenses }, { data: estimates }, { data: profit }, { data: scrapAll }] = await Promise.all([
     supabase.from('invoices').select('total,customer_id,job_id,customers(id,name)').eq('status', 'paid').is('voided_at', null),
     supabase.from('jobs').select('id,lead_source,service,status'),
     supabase.from('expenses').select('category,amount,vendor,incurred_on'),
     supabase.from('estimates').select('status,total'),
-    supabase.from('job_profitability').select('service,revenue,costs,profit'),
+    supabase.from('job_profitability').select('service,revenue,costs,profit,scrap_income'),
+    supabase.from('scrap_sales').select('amount').is('deleted_at', null).eq('is_test', false),
   ]);
 
   const paidRows = (paid ?? []) as unknown as PaidInv[];
@@ -49,6 +50,8 @@ export default async function ReportsPage() {
   const profitRows = (profit ?? []) as ProfitRow[];
 
   const totalRevenue = paidRows.reduce((s, i) => s + Number(i.total), 0);
+  // Scrap metal sold: residual income, never on a customer invoice.
+  const totalScrap = ((scrapAll ?? []) as { amount: number | string }[]).reduce((s, r) => s + Number(r.amount), 0);
 
   // ---- Customer LTV ranking ----
   const byCustomer = new Map<string, { name: string; total: number }>();
@@ -103,10 +106,10 @@ export default async function ReportsPage() {
   const dumpMax = Math.max(1, ...dumpTrend.map((t) => t.v));
 
   // ---- Profit by service ----
-  const bySvc = new Map<string, { revenue: number; costs: number; profit: number }>();
+  const bySvc = new Map<string, { revenue: number; costs: number; profit: number; scrap: number }>();
   profitRows.forEach((r) => {
-    const cur = bySvc.get(r.service) ?? { revenue: 0, costs: 0, profit: 0 };
-    cur.revenue += Number(r.revenue); cur.costs += Number(r.costs); cur.profit += Number(r.profit);
+    const cur = bySvc.get(r.service) ?? { revenue: 0, costs: 0, profit: 0, scrap: 0 };
+    cur.revenue += Number(r.revenue); cur.costs += Number(r.costs); cur.profit += Number(r.profit); cur.scrap += Number(r.scrap_income ?? 0);
     bySvc.set(r.service, cur);
   });
   const svcRows = Array.from(bySvc.entries()).filter(([, v]) => v.revenue > 0).sort((a, b) => b[1].profit - a[1].profit);
@@ -124,7 +127,7 @@ export default async function ReportsPage() {
       <Metrics />
 
       <Cluster cols="grid-cols-2 sm:grid-cols-4">
-        <Cell label="Lifetime revenue" value={money(totalRevenue)} tone="var(--brand-text)" sub={`${paidRows.length} paid invoices`} />
+        <Cell label="Lifetime revenue" value={money(totalRevenue)} tone="var(--brand-text)" sub={`${paidRows.length} paid invoices${totalScrap > 0 ? ` · + ${money(totalScrap)} scrap` : ''}`} />
         <Cell label="Paid jobs" value={String(paidJobs)} />
         <Cell label="Marketing spend" value={money(marketingTotal)} href="/expenses" />
         <Cell label="Return on ad $" value={roas == null ? '—' : `${roas.toFixed(1)}x`} sub="revenue ÷ marketing" tone={roas && roas >= 3 ? 'var(--status-success)' : undefined} />
@@ -181,7 +184,7 @@ export default async function ReportsPage() {
         {svcRows.length ? (
           <Stack>
             {svcRows.map(([svc, v]) => (
-              <Row key={svc} title={pretty(svc)} meta={`${money(v.revenue)} in · ${money(v.costs)} costs`} tag={money(v.profit)} tagColor="var(--brand-text)" />
+              <Row key={svc} title={pretty(svc)} meta={`${money(v.revenue)} in${v.scrap > 0 ? ` · ${money(v.scrap)} scrap` : ''} · ${money(v.costs)} costs`} tag={money(v.profit)} tagColor="var(--brand-text)" />
             ))}
           </Stack>
         ) : <Empty>No paid jobs yet.</Empty>}

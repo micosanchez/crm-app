@@ -41,7 +41,7 @@ export default async function CommandCenter() {
   const [
     { data: todayJobs }, { data: monthInvoices }, { data: monthCollected }, { data: monthExpenses },
     { data: openInvoices }, { data: estimates }, { data: activity }, { count: customerCount },
-    { data: expiringDocs },
+    { data: expiringDocs }, { data: monthScrap },
   ] = await Promise.all([
     supabase.from('jobs').select('*, customers(id,name,phone,address)')
       .gte('scheduled_start', dayStart).lt('scheduled_start', dayEnd).order('scheduled_start'),
@@ -56,6 +56,7 @@ export default async function CommandCenter() {
     supabase.from('customers').select('*', { count: 'exact', head: true }),
     supabase.from('documents').select('id,name,expires_on').eq('archived', false)
       .not('expires_on', 'is', null).lte('expires_on', soonDate).order('expires_on'),
+    supabase.from('scrap_sales').select('amount').is('deleted_at', null).eq('is_test', false).gte('sold_on', monthStartDate),
   ]);
 
   // ----- Today -----
@@ -68,8 +69,10 @@ export default async function CommandCenter() {
   // "Booked" = invoices raised this month, excluding drafts (a draft isn't a real bill yet).
   const booked = (monthInvoices ?? []).filter((i) => i.status !== 'draft').reduce((s, i) => s + Number(i.total), 0);
   const expenses = ((monthExpenses ?? []) as Expense[]).reduce((s, e) => s + Number(e.amount), 0);
-  const profit = collected - expenses;
-  const margin = collected > 0 ? profit / collected : 0;
+  // Scrap metal sold this month: residual income, counted in profit, never on a customer invoice.
+  const scrap = (monthScrap ?? []).reduce((s, r) => s + Number(r.amount), 0);
+  const profit = collected + scrap - expenses;
+  const margin = collected + scrap > 0 ? profit / (collected + scrap) : 0;
 
   // ----- Receivables & alerts (sent invoices only) -----
   const open = (openInvoices ?? []) as unknown as (Invoice & { customers: { name: string } | null })[];
@@ -176,7 +179,7 @@ export default async function CommandCenter() {
       <section>
         <Label right={monthName}>Month to date</Label>
         <Cluster cols="grid-cols-2 sm:grid-cols-3">
-          <Cell label="Collected" value={money(collected)} href="/money" tone={BRAND} />
+          <Cell label="Collected" value={money(collected)} href="/money" tone={BRAND} sub={scrap > 0 ? `+ ${money(scrap)} scrap` : undefined} />
           <Cell label="Booked" value={money(booked)} href="/invoices" sub="excl. drafts" />
           <Cell label="Expenses" value={money(expenses)} href="/expenses" />
           <Cell label="Profit" value={money(profit)} href="/money" tone={profit >= 0 ? SUCCESS : DANGER} sub={collected > 0 ? `${Math.round(margin * 100)}% margin` : undefined} />

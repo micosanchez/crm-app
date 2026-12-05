@@ -9,7 +9,7 @@ import type { Expense, Invoice } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 type PaidRow = { total: number | string; paid_at: string; customers: { name: string } | null };
-type ProfitRow = { job_id: string; title: string; service: string; status: string; revenue: number; costs: number; profit: number };
+type ProfitRow = { job_id: string; title: string; service: string; status: string; revenue: number; costs: number; profit: number; scrap_income?: number };
 
 const pretty = (s: string) => s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
@@ -71,7 +71,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: { year
   /* ---------- data (cash basis: money in when paid, money out when incurred) ---------- */
   const trailingStart = yearMode ? start : monthRange(mY, mM - 11).start;
 
-  const [{ data: paidPeriod }, { data: expPeriod }, { data: paidTrailing }, { data: profitRows }, { data: openInvoices }] =
+  const [{ data: paidPeriod }, { data: expPeriod }, { data: paidTrailing }, { data: profitRows }, { data: openInvoices }, { data: scrapTrailing }] =
     await Promise.all([
       supabase.from('invoices').select('total,paid_at,customers(id,name)').eq('status', 'paid').is('voided_at', null)
         .gte('paid_at', start.toISOString()).lt('paid_at', end.toISOString()),
@@ -81,15 +81,21 @@ export default async function MoneyPage({ searchParams }: { searchParams: { year
         .gte('paid_at', trailingStart.toISOString()).lt('paid_at', end.toISOString()),
       supabase.from('job_profitability').select('*').order('profit', { ascending: false }).limit(200),
       supabase.from('invoices').select('total,amount_paid,customers(id,name)').eq('status', 'sent').is('voided_at', null),
+      supabase.from('scrap_sales').select('amount,sold_on').is('deleted_at', null).eq('is_test', false)
+        .gte('sold_on', ymd(trailingStart)).lt('sold_on', ymd(end)),
     ]);
 
   const paidRows = (paidPeriod ?? []) as unknown as PaidRow[];
   const expenses = (expPeriod ?? []) as Pick<Expense, 'amount' | 'category' | 'incurred_on' | 'vendor' | 'description'>[];
 
   const revenue = paidRows.reduce((s, i) => s + Number(i.total), 0);
+  // Scrap metal sold: residual income, its own line, counted in profit (never on a customer invoice).
+  const scrapRows = (scrapTrailing ?? []) as { amount: number | string; sold_on: string }[];
+  const scrap = scrapRows.filter((r) => r.sold_on >= ymd(start)).reduce((s, r) => s + Number(r.amount), 0);
+  const moneyIn = revenue + scrap;
   const spend = expenses.reduce((s, e) => s + Number(e.amount), 0);
-  const profit = revenue - spend;
-  const margin = revenue > 0 ? Math.round((profit / revenue) * 100) : 0;
+  const profit = moneyIn - spend;
+  const margin = moneyIn > 0 ? Math.round((profit / moneyIn) * 100) : 0;
 
   const outstanding = ((openInvoices ?? []) as unknown as Pick<Invoice, 'status' | 'total' | 'amount_paid' | 'voided_at'>[])
     .reduce((s, i) => s + balanceDue(i), 0);
@@ -99,6 +105,10 @@ export default async function MoneyPage({ searchParams }: { searchParams: { year
   ((paidTrailing ?? []) as { total: number | string; paid_at: string }[]).forEach((i) => {
     const k = monthKey(i.paid_at);
     byMonth.set(k, (byMonth.get(k) ?? 0) + Number(i.total));
+  });
+  scrapRows.forEach((r) => {
+    const k = r.sold_on.slice(0, 7);
+    byMonth.set(k, (byMonth.get(k) ?? 0) + Number(r.amount));
   });
   const trendKeys = yearMode
     ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
@@ -172,14 +182,14 @@ export default async function MoneyPage({ searchParams }: { searchParams: { year
       </div>
 
       <Cluster cols="grid-cols-2 sm:grid-cols-4">
-        <Cell label="Money in" value={money(revenue)} tone="var(--brand-text)" sub={`${paidRows.length} paid invoice${paidRows.length === 1 ? '' : 's'}`} />
+        <Cell label="Money in" value={money(moneyIn)} tone="var(--brand-text)" sub={`${paidRows.length} paid invoice${paidRows.length === 1 ? '' : 's'}${scrap > 0 ? ` + ${money(scrap)} scrap` : ''}`} />
         <Cell label="Money out" value={money(spend)} tone="var(--status-danger)" sub={`${expenses.length} expense${expenses.length === 1 ? '' : 's'}`} />
         <Cell label="Profit" value={money(profit)} tone={profit >= 0 ? 'var(--brand-text)' : 'var(--status-danger)'} sub={revenue > 0 ? `${margin}% margin` : undefined} />
         <Cell label="Still owed" value={money(outstanding)} href="/invoices" sub="unpaid invoices" />
       </Cluster>
 
       <section>
-        <Label right={yearMode ? String(year) : 'last 12 months'}>Money in by month</Label>
+        <Label right={yearMode ? String(year) : 'last 12 months'}>Money in by month <span className="font-normal">(jobs + scrap)</span></Label>
         <Stack>
           {trend.map((t) => <Bar key={t.k} label={t.label} value={t.v} max={trendMax} display={money(t.v)} tone="var(--brand-accent)" />)}
         </Stack>
@@ -227,14 +237,14 @@ export default async function MoneyPage({ searchParams }: { searchParams: { year
       </section>
 
       <section>
-        <Label right="revenue − job costs">Profit by job <span className="font-normal">(all time)</span></Label>
+        <Label right="revenue + scrap − job costs">Profit by job <span className="font-normal">(all time)</span></Label>
         <Stack>
           {topJobs.map((r) => (
             <Row
               key={r.job_id}
               href={`/jobs/${r.job_id}`}
               title={r.title}
-              meta={`${money(Number(r.revenue))} in · ${money(Number(r.costs))} costs`}
+              meta={`${money(Number(r.revenue))} in${Number(r.scrap_income ?? 0) > 0 ? ` · ${money(Number(r.scrap_income))} scrap` : ''} · ${money(Number(r.costs))} costs`}
               tag={money(Number(r.profit))}
               tagColor={Number(r.profit) >= 0 ? 'var(--brand-text)' : 'var(--status-danger)'}
             />

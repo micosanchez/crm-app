@@ -47,18 +47,18 @@ export default async function Metrics() {
         {pnl.error ? <Note>{pnl.error}</Note> : cur ? (
           <>
             <Cluster cols="grid-cols-2 sm:grid-cols-4">
-              <Cell label="Job revenue" value={money(num(cur.job_revenue) ?? 0)} tone="var(--brand-text)" sub={`${cur.paid_invoices} paid · tips ${money(num(cur.tips) ?? 0)} kept separate`} />
+              <Cell label="Job revenue" value={money(num(cur.job_revenue) ?? 0)} tone="var(--brand-text)" sub={`${cur.paid_invoices} paid · + ${money(num(cur.scrap_revenue) ?? 0)} scrap · ${money(num(cur.rental_revenue) ?? 0)} rentals`} />
               <Cell label="Gross profit" value={money(num(cur.gross_profit) ?? 0)} sub={`${pct(cur.gross_margin_pct)} margin · direct ${money(num(cur.direct_costs) ?? 0)}`} />
               <Cell label="Operating profit" value={money(num(cur.operating_profit) ?? 0)} sub={`after ${money(num(cur.overhead) ?? 0)} overhead`} tone={(num(cur.operating_profit) ?? 0) >= 0 ? 'var(--status-success)' : 'var(--status-danger)'} />
               <Cell label="After vehicle" value={money(num(cur.profit_after_vehicle) ?? 0)} sub={cur.pace_projection ? `pace ${money(num(cur.pace_projection) ?? 0)}` : `vehicle ${money(num(cur.vehicle_cost) ?? 0)}`} />
             </Cluster>
             <Stack>
               {periods.slice().reverse().map((p) => (
-                <Row key={p.period} title={p.period} meta={`${money(num(p.job_revenue) ?? 0)} in · ${money(num(p.direct_costs) ?? 0)} direct · ${money(num(p.overhead) ?? 0)} overhead · ${money(num(p.capex) ?? 0)} capex · draws ${money(num(p.owner_draws) ?? 0)}`} tag={money(num(p.operating_profit) ?? 0)} tagColor={(num(p.operating_profit) ?? 0) >= 0 ? 'var(--brand-text)' : 'var(--status-danger)'} />
+                <Row key={p.period} title={p.period} meta={`${money(num(p.job_revenue) ?? 0)} jobs · ${money(num(p.scrap_revenue) ?? 0)} scrap · ${money(num(p.rental_revenue) ?? 0)} rentals · ${money(num(p.direct_costs) ?? 0)} direct · ${money(num(p.overhead) ?? 0)} overhead · ${money(num(p.capex) ?? 0)} capex · draws ${money(num(p.owner_draws) ?? 0)}`} tag={money(num(p.operating_profit) ?? 0)} tagColor={(num(p.operating_profit) ?? 0) >= 0 ? 'var(--brand-text)' : 'var(--status-danger)'} />
               ))}
             </Stack>
             <p className="mt-2 px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-              3-month operating margin {pct(tot.operating_margin_pct)} · owner draws {money(num(tot.owner_draws) ?? 0)} and personal {money(num(tot.personal_memo) ?? 0)} are out of profit, in the ledger.
+              3-month operating margin {pct(tot.operating_margin_pct)} · scrap {money(num(tot.scrap_revenue) ?? 0)} counted in profit, never on a customer invoice · tips kept separate · owner draws {money(num(tot.owner_draws) ?? 0)} and personal {money(num(tot.personal_memo) ?? 0)} are out of profit, in the ledger.
             </p>
           </>
         ) : <Note>No paid invoices in this window.</Note>}
@@ -70,7 +70,7 @@ export default async function Metrics() {
         {unit.error ? <Note>{unit.error}</Note> : (
           <Cluster cols="grid-cols-2 sm:grid-cols-4">
             <Cell label="Owner $/hr after vehicle" value={ownerRate == null ? '—' : money(ownerRate)} tone={ownerRate == null ? undefined : ownerRate >= target ? 'var(--status-success)' : 'var(--status-danger)'} sub={`${hrs(owner.data?.owner_hours)} logged · ${pct(owner.data?.billable_share_pct)} on jobs`} />
-            <Cell label="Avg ticket" value={money(num(unit.data?.revenue?.mean) ?? 0)} sub={`median ${money(num(unit.data?.revenue?.median) ?? 0)} · ${unit.data?.jobs ?? 0} jobs`} />
+            <Cell label="Avg ticket" value={money(num(unit.data?.revenue?.mean) ?? 0)} sub={`median ${money(num(unit.data?.revenue?.median) ?? 0)} · ${unit.data?.jobs ?? 0} jobs · scrap ${money(num(unit.data?.per_job?.scrap_income) ?? 0)}/job`} />
             <Cell label="Cost per job" value={money((num(unit.data?.per_job?.disposal) ?? 0) + (num(unit.data?.per_job?.helper_labor) ?? 0) + (num(unit.data?.per_job?.other_direct) ?? 0))} sub={`dump ${money(num(unit.data?.per_job?.disposal) ?? 0)} · helpers ${money(num(unit.data?.per_job?.helper_labor) ?? 0)}`} />
             <Cell label="Revenue per labor hr" value={unit.data?.revenue_per_labor_hour == null ? '—' : money(num(unit.data.revenue_per_labor_hour) ?? 0)} sub={`${unit.data?.jobs_missing_owner_hours ?? 0} jobs missing your hours`} tone={(unit.data?.jobs_missing_owner_hours ?? 0) > 0 ? 'var(--status-danger)' : undefined} />
           </Cluster>
