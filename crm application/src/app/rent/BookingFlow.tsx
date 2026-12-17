@@ -89,7 +89,7 @@ export default function BookingFlow({ initial }: { initial: { package: string | 
   }, [initial.utm]);
 
   useEffect(() => {
-    fetch(`/api/public/rentals/catalog${initial.package ? `?package=${encodeURIComponent(initial.package)}` : ''}`).then((r) => r.json()).then((c: Catalog) => { setCat(c); if (!pkgId && c.packages?.length === 1) setPkgId(c.packages[0].id); }).catch(() => setErr('Could not load packages. Please refresh.'));
+    prefetched(`/api/public/rentals/catalog${initial.package ? `?package=${encodeURIComponent(initial.package)}` : ''}`).then((r) => r.json()).then((c: Catalog) => { setCat(c); if (!pkgId && c.packages?.length === 1) setPkgId(c.packages[0].id); }).catch(() => setErr('Could not load packages. Please refresh.'));
     // resume an abandoned booking: prefill from the public view of the expired hold
     if (initial.resume) fetch(`/api/public/rentals/me?token=${initial.resume}`).then((r) => r.json()).then((d) => {
       if (!d || d.error) return;
@@ -382,4 +382,12 @@ function Calendar({ month, setMonth, selected, ok, onPick }: { month: string; se
       </div>
     </div>
   );
+}
+
+/** /rent's inline script starts the catalog request before this bundle loads; use that response once, otherwise fetch normally. */
+function prefetched(url: string): Promise<Response> {
+  const w = window as unknown as { __rentCatalog?: { url: string; res: Promise<Response> } };
+  const pre = w.__rentCatalog;
+  w.__rentCatalog = undefined;
+  return pre && pre.url === url ? pre.res : fetch(url);
 }
