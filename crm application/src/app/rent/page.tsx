@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
-import BookingFlow from './BookingFlow';
+import RentClient from './RentClient';
 import { TOTE_FONTS } from '@/components/ToteBrand';
-
-export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Rent moving totes — Sanchez Junk & Haul Co.',
@@ -10,13 +8,17 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-/** PUBLIC booking page. Also embeddable: /rent?embed=1 inside an iframe on sanchezhaulco.com/totes. */
-export default function RentPage({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+// Runs while the JS bundle downloads: starts the catalog request (BookingFlow's prefetched() picks it up)
+// and, when embedded, paints the dark background right away so the iframe never flashes white.
+const EARLY = `try{var q=new URLSearchParams(location.search),p=q.get('package'),u='/api/public/rentals/catalog'+(p?'?package='+encodeURIComponent(p):'');window.__rentCatalog={url:u,res:fetch(u)};if(q.get('embed')==='1')document.documentElement.style.background=document.body.style.background='#2a0712'}catch(e){}`;
+
+/** PUBLIC booking page, static on the CDN (URL params are read in the browser by RentClient). Also embeddable: /rent?embed=1 inside an iframe on sanchezhaulco.com/tote-rental. */
+export default function RentPage() {
   return (
     <>
       <link rel="stylesheet" href={TOTE_FONTS} />
-      <BookingFlow initial={{ package: searchParams.package ?? null, date: searchParams.date ?? null, embed: searchParams.embed === '1', resume: searchParams.resume ?? null, token: searchParams.token ?? null, promo: searchParams.code ?? searchParams.promo ?? null,
-        utm: { source: searchParams.utm_source ?? null, medium: searchParams.utm_medium ?? null, campaign: searchParams.utm_campaign ?? null, ref: searchParams.ref ?? null, fbclid: searchParams.fbclid ?? null, gclid: searchParams.gclid ?? null, fbp: searchParams.fbp ?? null, fbc: searchParams.fbc ?? null } }} />
+      <script dangerouslySetInnerHTML={{ __html: EARLY }} />
+      <RentClient />
     </>
   );
 }
