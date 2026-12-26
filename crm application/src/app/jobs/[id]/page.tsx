@@ -137,6 +137,7 @@ export default async function JobDetail({ params }: { params: { id: string } }) 
       <div className="flex flex-wrap gap-2">
         <JobActions job={j} hasInvoice={!!inv} invoiceId={inv?.id} isStaff />
         <JobEditForm job={j} />
+        {j.service_type === 'dumpster_rental' && <Link className="btn-ghost" href="/rentals/dumpsters">Dumpster dates and steps</Link>}
       </div>
 
       <CrewAssign job={j}

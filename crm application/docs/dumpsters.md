@@ -10,6 +10,10 @@ Screen: `/rentals/dumpsters`. Up to 5 trailers that aren't retired (limit is in 
 - Writes go through `dumpster_book(jsonb)` and `dumpster_step(id, step, jsonb)`.
 - Checks: `supabase/tests/0075_dumpster_check.sql` (scratch database only).
 
-Not built: connector tools, public online booking, customer texts, stops on the tote Calendar / Today's route pages (pickups show on `/schedule`).
+Stops show on `/schedule`, `/rentals/calendar` and `/rentals/today`.
+
+Connector v3.5.0 (`connector/dumpster_tools.js`, `patch_v35.py`): `list_dumpsters`, `book_dumpster`, `update_dumpster_rental`, `dumpster_step`, `save_dumpster_trailer`.
+
+Not built: public online booking, customer texts.
 
 Deploy: run 0075 in the Supabase SQL editor, then merge. Either order is safe; before the migration the page just says it isn't set up.

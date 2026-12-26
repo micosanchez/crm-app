@@ -23,6 +23,10 @@ export default async function RentalCalendar({ searchParams }: { searchParams: {
   ]);
   type R = { id: string; rental_number: string; status: string; delivery_address: string; pickup_address: string | null; delivery_date: string; delivery_window: string; pickup_date: string; pickup_window: string | null; tote_count: number; customers: { name: string; phone: string | null } | null };
   type J = { id: string; title: string; address: string | null; scheduled_start: string; status: string; customers: { name: string } | null };
+  // Dumpster drop-offs already show as jobs; pickups don't, so add them.
+  const { data: dumpsters } = await supabase.from('dumpster_rentals').select('id, rental_number, pickup_date, dumpster_trailers(name), jobs(address, customers(name))').in('status', ['booked', 'out']).gte('pickup_date', from).lte('pickup_date', to);
+  type D = { id: string; rental_number: string; pickup_date: string; dumpster_trailers: { name: string } | null; jobs: { address: string | null; customers: { name: string } | null } | null };
+  const ds = (dumpsters ?? []) as unknown as D[];
   const rs = (rentals ?? []) as unknown as R[]; const js = (jobs ?? []) as unknown as J[];
   const norm = (s: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const shift = (n: number) => { const d = new Date(start); d.setUTCDate(d.getUTCDate() + n * (dayMode ? 1 : 7)); return `/rentals/calendar?${dayMode ? 'day' : 'week'}=${d.toISOString().slice(0, 10)}`; };
@@ -42,7 +46,8 @@ export default async function RentalCalendar({ searchParams }: { searchParams: {
               {stops.sort((a, b) => a.win.localeCompare(b.win)).map((s, i) => { const same = dayJobs.find((j) => norm(j.address) && norm(s.addr).includes(norm(j.address).slice(0, 12))); return (
                 <Link key={i} href={`/rentals/${s.r.id}`} className={`block rounded px-2 py-1 text-xs ${s.kind === 'delivery' ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-sky-900'}`}><b>{s.win}</b> {s.kind} · {s.r.customers?.name} · {s.r.tote_count} totes<br /><span className="opacity-70">{s.addr}</span>{same && <span className="badge mt-1 bg-amber-100 text-amber-800">same address as junk job: one trip</span>}</Link>); })}
               {dayJobs.map((j) => <Link key={j.id} href={`/jobs/${j.id}`} className="block rounded bg-gray-100 px-2 py-1 text-xs"><b>{new Date(j.scheduled_start).toLocaleTimeString('en-US', { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' })}</b> job · {j.customers?.name} · {j.title}<br /><span className="opacity-70">{j.address}</span></Link>)}
-              {!stops.length && !dayJobs.length && <p className="text-xs text-gray-400">—</p>}
+              {ds.filter((x) => x.pickup_date === d).map((x) => <Link key={x.id} href="/rentals/dumpsters" className="block rounded bg-sky-100 px-2 py-1 text-xs text-sky-900"><b>pick up dumpster</b> · {x.jobs?.customers?.name} · {x.dumpster_trailers?.name}<br /><span className="opacity-70">{x.jobs?.address}</span></Link>)}
+              {!stops.length && !dayJobs.length && !ds.some((x) => x.pickup_date === d) && <p className="text-xs text-gray-400">—</p>}
             </section>);
         })}
       </div>
