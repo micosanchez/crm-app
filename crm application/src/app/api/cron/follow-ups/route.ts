@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
   if (on(process.env.FF_REVIEW_REQUESTS) && reviewUrl) {
     const { data, error } = await admin
       .from('jobs')
-      .select('id, customers(name, phone), job_status_history(to_status, changed_at)')
+      .select('id, service_type, customers(name, phone), job_status_history(to_status, changed_at)')
       .in('status', ['completed', 'invoiced', 'paid'])
       .is('review_requested_at', null).eq('review_received', false)
       .is('deleted_at', null).eq('is_test', false)
@@ -92,7 +92,8 @@ export async function POST(req: NextRequest) {
       .limit(200);
     if (error) out.reviews = { error: error.message };
     else {
-      const rows = (data ?? []).map((j) => {
+      // Dumpster rentals are skipped here and below: repeat contractors would get a text every load. Filtered in code so this runs before or after 0075.
+      const rows = (data ?? []).filter((j) => j.service_type !== 'dumpster_rental').map((j) => {
         const c = one(j.customers as Cust | Cust[]);
         const done = ((j.job_status_history ?? []) as { to_status: string; changed_at: string }[])
           .filter((h) => h.to_status === 'completed').map((h) => h.changed_at).sort().pop() ?? null;
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
     const { from, to } = tomorrowWindow(now);
     const { data, error } = await admin
       .from('jobs')
-      .select('id, scheduled_start, scheduled_end, customers(name, phone)')
+      .select('id, service_type, scheduled_start, scheduled_end, customers(name, phone)')
       .eq('status', 'scheduled').eq('date_precision', 'exact')
       .is('reminder_sent_at', null).is('deleted_at', null).eq('is_test', false)
       .gte('scheduled_start', from.toISOString()).lt('scheduled_start', to.toISOString())
@@ -125,6 +126,7 @@ export async function POST(req: NextRequest) {
     else {
       const results = [];
       for (const j of data ?? []) {
+        if (j.service_type === 'dumpster_rental') continue;
         const c = one(j.customers as Cust | Cust[]);
         const phone = c?.phone ? toE164(c.phone) : null;
         if (!phone) { results.push({ job_id: j.id, skipped: 'no phone' }); continue; }

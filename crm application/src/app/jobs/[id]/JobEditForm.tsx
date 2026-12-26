@@ -94,7 +94,7 @@ export default function JobEditForm({ job }: { job: Job }) {
       </select>
       <select className="input" required value={form.service_type} onChange={(e) => setForm({ ...form, service_type: e.target.value as JobServiceType })}>
         <option value="">What kind of job? *</option>
-        {SERVICE_TYPES.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+        {(job.service_type === 'dumpster_rental' ? ['dumpster_rental' as const] : SERVICE_TYPES).map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
       </select>
       <select className="input" value={form.lead_source} onChange={(e) => setForm({ ...form, lead_source: e.target.value })}>
         <option value="">Lead source…</option>

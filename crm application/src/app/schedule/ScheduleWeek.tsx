@@ -11,6 +11,7 @@ export type ScheduleDay = {
   label: string;      // "Mon 5"
   isToday: boolean;
   jobs: (Job & { customers?: { name?: string } | null })[];
+  pickups: { id: string; rental_number: string; trailer: string; customer: string }[];   // dumpster trailers due back
 };
 
 /** Week grid with per-day quick-add. Data is bucketed server-side (tz-safe); this
@@ -34,6 +35,12 @@ export default function ScheduleWeek({ days, customers }: {
                   <p className="font-medium leading-tight">{j.title}</p>
                   <p className="text-xs text-gray-500">{j.customers?.name}</p>
                   <div className="mt-1"><StatusBadge status={j.status} /></div>
+                </Link>
+              ))}
+              {day.pickups.map((p) => (
+                <Link key={p.id} href="/rentals/dumpsters" className="block rounded-lg border border-gray-200 bg-white p-2 text-sm shadow-sm hover:border-brand-500">
+                  <p className="font-medium leading-tight">Pick up dumpster {p.rental_number}</p>
+                  <p className="text-xs text-gray-500">{p.customer} · {p.trailer}</p>
                 </Link>
               ))}
               <button

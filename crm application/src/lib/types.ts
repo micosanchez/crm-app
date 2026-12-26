@@ -161,7 +161,7 @@ export type ExpenseCategory = 'dump_fees' | 'fuel' | 'payroll' | 'equipment_purc
   | 'job_supplies' | 'crew_meals' | 'dumpster_rental' | 'payment_processing' | 'bank_fees' | 'vehicle_mileage' | 'owner_draw' | 'personal';
 export type ExpenseClass = 'direct_job_cost' | 'overhead' | 'capital' | 'owner_draw' | 'personal';
 export const EXPENSE_CLASSES: ExpenseClass[] = ['direct_job_cost', 'overhead', 'capital', 'owner_draw', 'personal'];
-export type JobServiceType = 'single_item' | 'furniture' | 'appliance' | 'mattress' | 'hot_tub' | 'garage_cleanout' | 'basement_cleanout' | 'estate_cleanout' | 'whole_home_cleanout' | 'yard_waste' | 'construction_debris' | 'demo' | 'commercial_cleanout' | 'property_turnover' | 'other';
+export type JobServiceType = 'single_item' | 'furniture' | 'appliance' | 'mattress' | 'hot_tub' | 'garage_cleanout' | 'basement_cleanout' | 'estate_cleanout' | 'whole_home_cleanout' | 'yard_waste' | 'construction_debris' | 'demo' | 'commercial_cleanout' | 'property_turnover' | 'dumpster_rental' | 'other';
 export const SERVICE_TYPES: JobServiceType[] = ['single_item', 'furniture', 'appliance', 'mattress', 'hot_tub', 'garage_cleanout', 'basement_cleanout', 'estate_cleanout', 'whole_home_cleanout', 'yard_waste', 'construction_debris', 'demo', 'commercial_cleanout', 'property_turnover', 'other'];
 export const QUOTE_LOSS_REASONS = ['price_too_high', 'went_with_competitor', 'did_it_themselves', 'city_bulk_pickup', 'timing_scheduling', 'scope_changed', 'no_response_ghosted', 'hazmat_or_out_of_scope', 'deposit_required', 'other'] as const;
 export const CANCEL_REASONS = ['customer_cancelled', 'no_show', 'price', 'scheduling', 'weather', 'hazmat_scope', 'went_with_competitor', 'other'] as const;

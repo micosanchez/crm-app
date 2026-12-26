@@ -44,6 +44,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: { w
         supabase.from('customers').select('id,name').order('name'),
       ]);
 
+  // Dumpster pickups due this week (drop-offs are already on the board as jobs). Staff only: technicians get nothing back (RLS).
+  const { data: pickups } = await supabase.from('dumpster_rentals')
+    .select('id, rental_number, pickup_date, dumpster_trailers(name), jobs(customers(name))')
+    .in('status', ['booked', 'out']).gte('pickup_date', ymd(weekStart)).lt('pickup_date', ymd(weekEnd));
+  type Pickup = { id: string; rental_number: string; pickup_date: string; dumpster_trailers: { name: string } | null; jobs: { customers: { name: string } | null } | null };
+
   const prev = ymd(detroitDateTime(ws.y, ws.m, ws.d - 7));
   const next = ymd(weekEnd);
 
@@ -60,6 +66,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: { w
       isToday: dayKey === todayStr,
       jobs: (jobs as (Job & { customers?: { name?: string } | null })[] | null)?.filter((j) =>
         ymd(new Date(j.scheduled_start!)) === dayKey) ?? [],
+      pickups: ((pickups ?? []) as unknown as Pickup[]).filter((p) => p.pickup_date === dayKey)
+        .map((p) => ({ id: p.id, rental_number: p.rental_number, trailer: p.dumpster_trailers?.name ?? '', customer: p.jobs?.customers?.name ?? '' })),
     };
   });
 
