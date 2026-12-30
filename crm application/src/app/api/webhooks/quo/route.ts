@@ -17,6 +17,7 @@ const MISSED_CALL_REPEAT_HOURS = 2; // one text-back per caller per 2 hours, how
  * - Every text in or out lands in `messages`, so the CRM inbox shows the whole conversation.
  * - A text or missed call from a number that isn't a customer opens or extends a lead (upsert_lead_from_message).
  * - A reply from the business line stamps the lead as answered (mark_lead_responded), so speed-to-lead alerts stop.
+ * - A call we place to someone in Outreach is logged on that person (outreach_touches); other outgoing calls are ignored.
  * - STOP / START mirror into sms_opt_outs. Missed calls get a text-back only when FF_MISSED_CALL_TEXT is on.
  */
 export async function POST(req: NextRequest) {
@@ -37,6 +38,15 @@ export async function POST(req: NextRequest) {
   const ev = parseEvent(json, [QUO_FROM, process.env.OWNER_PHONE ?? '']);
   if (ev.kind === 'ignore') return NextResponse.json({ ignored: ev.reason });
 
+  if (ev.kind === 'outgoing_call') {
+    const { data: p } = await admin.from('prospects').select('id').eq('phone_e164', ev.phone).is('deleted_at', null).maybeSingle();
+    if (!p) return NextResponse.json({ ignored: 'outgoing call, not in outreach' });
+    const { error } = await admin.rpc('log_outreach', { p: {
+      prospect_id: p.id, channel: 'call', outcome: ev.answered ? null : 'no_answer', happened_at: ev.at, external_id: ev.id,
+    } });
+    return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true, kind: ev.kind, prospect_id: p.id });
+  }
+
   // Duplicate delivery: already recorded, do nothing (and never text twice).
   const { data: seen } = await admin.from('messages').select('id').eq('provider_id', ev.id).maybeSingle();
   if (seen) return NextResponse.json({ duplicate: true });
@@ -50,6 +60,7 @@ export async function POST(req: NextRequest) {
       p_phone: ev.phone,
       p_body: ev.kind === 'missed_call' ? (ev.voicemail ? 'Missed call (left a voicemail)' : 'Missed call') : ev.body,
       p_external_source: 'quo', p_external_id: ev.id, p_channel: ev.kind === 'missed_call' ? 'phone_call' : 'text',
+      p_name: who.name, // someone from Outreach writing back gets a lead under their own name
     });
     leadId = (data as { lead_id?: string } | null)?.lead_id ?? leadId;
   }
@@ -109,15 +120,16 @@ export async function POST(req: NextRequest) {
 /** Phones are stored in whatever format they were typed, so narrow by last 4 digits and compare normalized. */
 async function matchContact(admin: SupabaseClient, phone: string) {
   const last4 = `%${phone.slice(-4)}`;
-  const [{ data: custs }, { data: leads }] = await Promise.all([
+  const [{ data: custs }, { data: leads }, { data: prospect }] = await Promise.all([
     admin.from('customers').select('id, name, phone').ilike('phone', last4).is('deleted_at', null).limit(50),
     admin.from('leads').select('id, name, phone, status').ilike('phone', last4).is('deleted_at', null)
       .order('created_at', { ascending: false }).limit(50),
+    admin.from('prospects').select('name').eq('phone_e164', phone).is('deleted_at', null).maybeSingle(),
   ]);
   const customer = (custs ?? []).find((c) => e164(c.phone) === phone);
   const lead = (leads ?? []).find((l) => e164(l.phone) === phone);
   return {
     customerId: (customer?.id as string | undefined) ?? null, leadId: (lead?.id as string | undefined) ?? null,
-    name: ((customer?.name ?? lead?.name) as string | undefined)?.trim() || null,
+    name: ((customer?.name ?? prospect?.name ?? lead?.name) as string | undefined)?.trim() || null,
   };
 }

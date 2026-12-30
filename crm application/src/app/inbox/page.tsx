@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireStaff } from '@/lib/auth';
 import { formatPhone } from '@/lib/requests';
 import { flags } from '@/lib/flags';
+import { parseOutreachText } from '@/lib/outreach';
 import { socialKey, parseSocialKey, type SocialChannel } from '@/lib/metaInbox';
 import ReplyBox from './ReplyBox';
 
@@ -34,6 +35,12 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
     return <div className="card text-sm">The inbox isn&apos;t ready yet ({error.message}). It needs database updates 0067, 0070 and (for Facebook and Instagram) 0071.</div>;
   }
 
+  // Names for numbers that are in Outreach but aren't a customer or a named lead. Before 0076 this just comes back empty.
+  const phones = Array.from(new Set(((data ?? []) as unknown as Msg[]).map((m) => m.phone).filter(Boolean)));
+  const { data: known } = phones.length
+    ? await supabase.from('prospects').select('id, name, phone_e164, accounts_crm(name)').in('phone_e164', phones).is('deleted_at', null) : { data: [] };
+  const prospects = new Map(((known ?? []) as unknown as { id: string; name: string; phone_e164: string; accounts_crm: { name: string } | null }[]).map((p) => [p.phone_e164, p]));
+
   // shortcut: newest 500 messages only; page by date once the line gets busy.
   const threads = new Map<string, Msg[]>();
   for (const m of (data ?? []) as unknown as Msg[]) {
@@ -44,11 +51,13 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
   const list = Array.from(threads.entries());
   const active = searchParams.p && threads.has(searchParams.p) ? searchParams.p : list[0]?.[0];
   const convo = active ? [...threads.get(active)!].reverse() : [];
-  const nameOf = (ms: Msg[]) => ms.find((m) => m.customers?.name)?.customers?.name ?? ms.find((m) => m.leads?.name)?.leads?.name
+  const nameOf = (ms: Msg[]) => ms.find((m) => m.customers?.name)?.customers?.name ?? prospects.get(ms[0].phone ?? '')?.name ?? ms.find((m) => m.leads?.name)?.leads?.name
     ?? ms.find((m) => m.meta?.name)?.meta?.name ?? null;
   const label = (key: string) => key.startsWith('email:') ? key.slice(6)
     : parseSocialKey(key) ? `${parseSocialKey(key)!.channel === 'facebook' ? 'Facebook' : 'Instagram'} message` : formatPhone(key);
   const head = convo[convo.length - 1];
+  const prospect = prospects.get(active ?? '');
+  const firstOut = convo[0]?.direction === 'outbound' ? parseOutreachText(convo[0].body) : null;
   const lastEmail = [...convo].reverse().find((m) => m.channel === 'email' && m.email);
   const mailto = lastEmail ? `mailto:${lastEmail.email}?subject=${encodeURIComponent(/^re:/i.test(lastEmail.subject ?? '') ? lastEmail.subject! : `Re: ${lastEmail.subject ?? ''}`)}` : null;
 
@@ -92,9 +101,11 @@ export default async function InboxPage({ searchParams }: { searchParams: { p?: 
                 <div>
                   <Link href="/inbox" className="mr-2 text-sm md:hidden" style={{ color: 'var(--brand-text)' }}>&larr;</Link>
                   <span className="font-semibold">{nameOf(convo) ?? label(active)}</span>
-                  <span className="ml-2 text-xs" style={{ color: 'var(--text-muted)' }}>{label(active)}</span>
+                  <span className="ml-2 text-xs" style={{ color: 'var(--text-muted)' }}>{label(active)}{prospect?.accounts_crm && ` · ${prospect.accounts_crm.name}`}</span>
                 </div>
                 <div className="flex gap-2">
+                  {prospect ? <Link className="btn-ghost" href={`/outreach/${prospect.id}`}>Outreach</Link>
+                    : !head?.customer_id && active.startsWith('+') && <Link className="btn-ghost" href={`/outreach/new?${new URLSearchParams({ phone: active, name: firstOut?.name ?? '', from: firstOut?.place ?? '' })}`}>Save to outreach</Link>}
                   {mailto && <a className="btn-ghost" href={mailto}>Email back</a>}
                   {head?.customer_id ? <Link className="btn-ghost" href={`/customers/${head.customer_id}`}>Customer</Link>
                     : head?.lead_id ? <Link className="btn-ghost" href="/leads">Lead</Link> : null}

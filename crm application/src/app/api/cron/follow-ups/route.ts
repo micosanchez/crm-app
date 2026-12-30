@@ -7,6 +7,8 @@ import { ensureQuoWebhooks } from '@/lib/quoSetup';
 import { dueQuoteFollowUps, dueReviewRequests, firstName, FOLLOW_UP_WINDOW_DAYS, REVIEW_WINDOW_DAYS } from '@/lib/followUps';
 import { tomorrowWindow, reminderWhen, slotLabel } from '@/lib/booking';
 import { decide, renderRule, type Rule, type Vars } from '@/lib/automations';
+import { detroitParts, ymd } from '@/lib/dates';
+import { sendPush } from '@/lib/push';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 26;
@@ -24,6 +26,7 @@ const one = <T,>(x: T | T[] | null): T | null => (Array.isArray(x) ? x[0] ?? nul
  *  - FF_REVIEW_REQUESTS + GOOGLE_REVIEW_URL: text a Google review link the day after a job is completed.
  *  - FF_JOB_REMINDERS: text the customer the day before a scheduled job (once per job).
  *  - FF_AUTOMATIONS: run due stage automations (rules in Settings > Automations, queued by the 0069 triggers).
+ *  - FF_PUSH: at 8am and 4pm on weekdays, a push with who is due in Outreach (0076). Goes to the owner's devices only.
  * Every send goes through sendText's automated guardrails (8am–8pm, opt-outs, 48h cooldown, daily cap).
  * Manual: curl -X POST -H "x-cron-secret: $CRON_SECRET" $APP_URL/api/cron/follow-ups
  */
@@ -144,6 +147,19 @@ export async function POST(req: NextRequest) {
 
   /* ---------- Stage automations ---------- */
   out.automations = on(process.env.FF_AUTOMATIONS) ? await runAutomations(admin, now) : 'off (FF_AUTOMATIONS)';
+
+  /* ---------- Outreach reminder: a push at 8am and 4pm on weekdays when someone is due or waiting on a reply ---------- */
+  const { h } = detroitParts(now);
+  const today = ymd(now);
+  if ((h === 8 || h === 16) && ![0, 6].includes(new Date(`${today}T12:00:00Z`).getUTCDay())) {
+    const open = () => admin.from('prospects').select('id', { count: 'exact', head: true }).is('deleted_at', null).neq('stage', 'dead');
+    const [due, waiting] = await Promise.all([
+      open().lte('next_follow_up_on', today),
+      open().eq('last_direction', 'inbound').is('next_follow_up_on', null),
+    ]);
+    const parts = [due.count ? `${due.count} to follow up with` : '', waiting.count ? `${waiting.count} waiting on your reply` : ''].filter(Boolean);
+    out.outreach = parts.length ? await sendPush({ title: 'Outreach', body: `${parts.join(', ')}.`, url: '/outreach', tag: 'outreach' }) : 'nobody due';
+  }
 
   return NextResponse.json(out);
 }

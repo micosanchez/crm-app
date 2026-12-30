@@ -5,6 +5,8 @@ import { requireStaff } from '@/lib/auth';
 import { dayRange, thisMonthRange, ymd, fmtTime, fmtDate, fmtDateTime, fmtYmd } from '@/lib/dates';
 import { balanceDue, classifyQuote, quoteConversion, money } from '@/lib/money';
 import type { Job, Expense, Invoice } from '@/lib/types';
+import type { OutreachReport } from '@/lib/outreach';
+import PlanBar from './outreach/PlanBar';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +43,7 @@ export default async function CommandCenter() {
   const [
     { data: todayJobs }, { data: monthInvoices }, { data: monthCollected }, { data: monthExpenses },
     { data: openInvoices }, { data: estimates }, { data: activity }, { count: customerCount },
-    { data: expiringDocs }, { data: monthScrap },
+    { data: expiringDocs }, { data: monthScrap }, { data: outreachData },
   ] = await Promise.all([
     supabase.from('jobs').select('*, customers(id,name,phone,address)')
       .gte('scheduled_start', dayStart).lt('scheduled_start', dayEnd).order('scheduled_start'),
@@ -57,7 +59,9 @@ export default async function CommandCenter() {
     supabase.from('documents').select('id,name,expires_on').eq('archived', false)
       .not('expires_on', 'is', null).lte('expires_on', soonDate).order('expires_on'),
     supabase.from('scrap_sales').select('amount').is('deleted_at', null).eq('is_test', false).gte('sold_on', monthStartDate),
+    supabase.rpc('outreach_report'),
   ]);
+  const outreach = outreachData as OutreachReport | null;
 
   // ----- Today -----
   const tJobs = (todayJobs ?? []) as Job[];
@@ -123,6 +127,9 @@ export default async function CommandCenter() {
         </div>
         <Link href="/search" className="panel-label hover:text-brand-600" style={{ color: 'var(--text-muted)' }}>Search ⌕</Link>
       </header>
+
+      {/* OUTREACH: today's count against the goal (hidden until 0076 has run) */}
+      {outreach && (outreach.plan.this_week > 0 || outreach.plan.start_on) && <Link href="/outreach" className="block"><PlanBar report={outreach} linked /></Link>}
 
       {/* SYSTEM STATUS */}
       <div className="card hud-rise">

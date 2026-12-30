@@ -11,6 +11,7 @@ import type { UserRole } from '@/lib/types';
 function Icon({ name, className = 'h-5 w-5' }: { name: string; className?: string }) {
   const paths: Record<string, React.ReactNode> = {
     dashboard: <><rect x="3" y="3" width="7.5" height="7.5" rx="1" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1" /></>,
+    outreach: <><path d="M4 10v4h3l7 4V6l-7 4H4z" /><path d="M17.5 9a4 4 0 0 1 0 6M7 14l1.5 5" /></>,
     leads: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><path d="M12 4V2M12 22v-2M4 12H2M22 12h-2" /></>,
     customers: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5" /></>,
     estimates: <><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
@@ -45,6 +46,7 @@ const GROUPS = ['Sales', 'Jobs', 'Money', 'Rentals', 'Admin'] as const;
 const LINKS: NavLink[] = [
   { href: '/', label: 'Dashboard', icon: 'dashboard', mobile: true, group: '', roles: STAFF },
   { href: '/inbox', label: 'Inbox', icon: 'inbox', mobile: false, group: 'Sales', roles: STAFF, flag: 'inbox' },
+  { href: '/outreach', label: 'Outreach', icon: 'outreach', mobile: false, group: 'Sales', roles: STAFF },
   { href: '/leads', label: 'Leads', icon: 'leads', mobile: false, group: 'Sales', roles: STAFF },
   { href: '/estimates', label: 'Estimates', icon: 'estimates', mobile: true, group: 'Sales', roles: STAFF },
   { href: '/customers', label: 'Customers', icon: 'customers', mobile: false, group: 'Sales' },

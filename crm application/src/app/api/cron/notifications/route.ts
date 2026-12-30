@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
   // ---------- 2) Owner digest ----------
   const in3days = new Date(now.getTime() + 3 * 86400_000).toISOString();
   const twelveHoursAgo = new Date(now.getTime() - 12 * 3600_000).toISOString();
-  const [{ data: overdue }, { data: expiring }, { data: followUps }, { data: forgotten }] = await Promise.all([
+  const [{ data: overdue }, { data: expiring }, { data: followUps }, { data: forgotten }, { data: outreachDue }] = await Promise.all([
     admin.from('invoices')
       .select('invoice_number, total, due_at, customers(name)')
       .not('status', 'eq', 'paid').not('due_at', 'is', null).lt('due_at', now.toISOString())
@@ -119,6 +119,10 @@ export async function POST(req: NextRequest) {
       .is('ended_at', null).is('deleted_at', null)
       .lt('started_at', twelveHoursAgo)
       .order('started_at').limit(20),
+    admin.from('prospects')
+      .select('name, next_step, accounts_crm(name)')
+      .is('deleted_at', null).neq('stage', 'dead').lte('next_follow_up_on', today)
+      .order('next_follow_up_on').limit(20),
   ]);
 
   const sections: string[] = [];
@@ -133,6 +137,12 @@ export async function POST(req: NextRequest) {
   if (followUps?.length) {
     sections.push(`FOLLOW-UPS DUE (${followUps.length})\n` + followUps.map((l) => `• ${l.name}`).join('\n'));
   }
+  if (outreachDue?.length) {
+    sections.push(`OUTREACH FOLLOW-UPS DUE (${outreachDue.length})\n` + outreachDue.map((p) => {
+      const co = (p.accounts_crm as unknown as { name?: string } | null)?.name;
+      return `• ${p.name}${co ? ` (${co})` : ''}${p.next_step ? `: ${p.next_step}` : ''}`;
+    }).join('\n') + `\n   ${APP_URL}/outreach`);
+  }
   if (forgotten?.length) {
     sections.push(`⚠️ STILL ON THE CLOCK 12h+ — LIKELY FORGOT TO CLOCK OUT (${forgotten.length})\n` + forgotten.map((t) =>
       `• ${(t.users as { full_name?: string } | null)?.full_name ?? 'Unknown'} — in since ${new Date(t.started_at as string).toLocaleString('en-US', { timeZone: 'America/Detroit' })}${(t.jobs as { title?: string } | null)?.title ? ` on ${(t.jobs as { title?: string }).title}` : ''}\n   Fix it: ${APP_URL}/time`).join('\n'));
@@ -143,7 +153,7 @@ export async function POST(req: NextRequest) {
       event: 'owner_digest',
       to: owner,
       dedupeKey: `owner_digest:${today}`,
-      subject: `☀️ SJHC morning digest — ${overdue?.length ?? 0} overdue, ${expiring?.length ?? 0} expiring, ${followUps?.length ?? 0} follow-ups${forgotten?.length ? `, ${forgotten.length} forgot to clock out` : ''}`,
+      subject: `☀️ SJHC morning digest — ${overdue?.length ?? 0} overdue, ${expiring?.length ?? 0} expiring, ${(followUps?.length ?? 0) + (outreachDue?.length ?? 0)} follow-ups${forgotten?.length ? `, ${forgotten.length} forgot to clock out` : ''}`,
       text: `${sections.join('\n\n')}\n\n${APP_URL}\n\n— SJHC Command Center`,
     });
     summary.digest = result.ok ? (result.skipped ?? 'sent') : `failed: ${result.error}`;

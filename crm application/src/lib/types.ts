@@ -154,7 +154,7 @@ export interface Note {
 }
 
 export type LeadStatus = 'new' | 'contacted' | 'estimate_sent' | 'accepted' | 'scheduled' | 'won' | 'lost';
-export type LeadSource = 'google_business_profile' | 'google_search_organic' | 'google_ads' | 'website_direct' | 'facebook_organic_page' | 'facebook_group_post' | 'meta_ads' | 'facebook_marketplace' | 'instagram' | 'nextdoor' | 'referral' | 'repeat_customer' | 'commercial_account' | 'truck_trailer_signage' | 'yard_sign_flyer' | 'other' | 'unknown'
+export type LeadSource = 'google_business_profile' | 'google_search_organic' | 'google_ads' | 'website_direct' | 'facebook_organic_page' | 'facebook_group_post' | 'meta_ads' | 'facebook_marketplace' | 'instagram' | 'nextdoor' | 'referral' | 'repeat_customer' | 'commercial_account' | 'truck_trailer_signage' | 'yard_sign_flyer' | 'outreach' | 'other' | 'unknown'
   | 'google' | 'facebook' | 'yard_sign' | 'website'; // legacy values still on old rows
 export type EstimateStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'expired' | 'cancelled';
 export type ExpenseCategory = 'dump_fees' | 'fuel' | 'payroll' | 'equipment_purchase' | 'equipment_repair' | 'vehicle_repair' | 'insurance' | 'marketing' | 'office' | 'software' | 'utilities' | 'permits' | 'misc'
@@ -169,7 +169,7 @@ export const HAULING_UNITS = ['truck_bed', 'trailer_6x12', 'dumpster', 'multiple
 
 export const LEAD_PIPELINE: LeadStatus[] = ['new', 'contacted', 'estimate_sent', 'accepted', 'scheduled', 'won', 'lost'];
 /** Lead sources a person can pick (0041). Legacy google/facebook/yard_sign/website stay valid on old rows. */
-export const LEAD_SOURCES: LeadSource[] = ['google_business_profile', 'google_search_organic', 'google_ads', 'website_direct', 'facebook_organic_page', 'facebook_group_post', 'meta_ads', 'facebook_marketplace', 'instagram', 'nextdoor', 'referral', 'repeat_customer', 'commercial_account', 'truck_trailer_signage', 'yard_sign_flyer', 'other', 'unknown'];
+export const LEAD_SOURCES: LeadSource[] = ['google_business_profile', 'google_search_organic', 'google_ads', 'website_direct', 'facebook_organic_page', 'facebook_group_post', 'meta_ads', 'facebook_marketplace', 'instagram', 'nextdoor', 'referral', 'repeat_customer', 'commercial_account', 'truck_trailer_signage', 'yard_sign_flyer', 'outreach', 'other', 'unknown'];
 export const EXPENSE_CATEGORIES: ExpenseCategory[] = ['dump_fees', 'dumpster_rental', 'fuel', 'payroll', 'job_supplies', 'crew_meals', 'equipment_purchase', 'equipment_repair', 'vehicle_repair', 'vehicle_mileage', 'insurance', 'marketing', 'office', 'software', 'utilities', 'permits', 'payment_processing', 'bank_fees', 'owner_draw', 'personal', 'misc'];
 
 export interface Lead {

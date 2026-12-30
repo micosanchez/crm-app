@@ -41,6 +41,7 @@ export function e164(raw: unknown): string | null {
 export type QuoEvent =
   | { kind: 'message'; id: string; direction: 'inbound' | 'outbound'; phone: string; body: string; at: string }
   | { kind: 'missed_call'; id: string; phone: string; at: string; voicemail: boolean }
+  | { kind: 'outgoing_call'; id: string; phone: string; at: string; answered: boolean }
   | { kind: 'ignore'; reason: string };
 
 type Envelope = {
@@ -76,7 +77,7 @@ export function parseEvent(json: unknown, ownNumbers: string[]): QuoEvent {
   if (own.has(phone)) return { kind: 'ignore', reason: 'own number' };
 
   if (type === 'call.completed') {
-    if (!incoming) return { kind: 'ignore', reason: 'outgoing call' };
+    if (!incoming) return { kind: 'outgoing_call', id, phone, at, answered: r.status !== 'unanswered' && r.status !== 'abandoned' };
     // answered / ai-handled (Sona) / forwarded all reached someone; only these count as missed.
     if (r.status === 'unanswered' || r.status === 'abandoned') {
       return { kind: 'missed_call', id, phone, at, voicemail: r.hasVoicemail === true };

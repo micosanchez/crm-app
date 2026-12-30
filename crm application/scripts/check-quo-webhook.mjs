@@ -34,7 +34,8 @@ assert.deepEqual(parseEvent(call('incoming', 'unanswered', undefined, { hasVoice
 assert.equal(parseEvent(call('incoming', 'abandoned'), OWN).kind, 'missed_call');
 assert.equal(parseEvent(call('incoming', 'ai-handled'), OWN).kind, 'ignore', 'Sona answered: not missed');
 assert.equal(parseEvent(call('incoming', 'answered'), OWN).kind, 'ignore');
-assert.equal(parseEvent(call('outgoing', 'unanswered'), OWN).kind, 'ignore', 'our own unanswered call is not a missed call');
+assert.deepEqual(parseEvent(call('outgoing', 'unanswered'), OWN), { kind: 'outgoing_call', id: 'CA1', phone: '+17345551234', at: '2026-12-01T15:00:00Z', answered: false }, 'our own unanswered call is outreach, not a missed call');
+assert.equal(parseEvent(call('outgoing', 'answered'), OWN).answered, true);
 assert.equal(parseEvent(call('incoming', 'unanswered', []), OWN).kind, 'ignore', 'unknown caller');
 assert.equal(parseEvent(msg('message.received', 'incoming', { senderIdentifier: '+17345378061' }), OWN).kind, 'ignore', 'own number');
 assert.equal(parseEvent(msg('message.received', 'incoming', { senderIdentifier: 'internal-user' }), OWN).kind, 'ignore');
