@@ -10,6 +10,8 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # "Pay securely online" button on customer invoice links (Stripe Checkout). "0" hides it.
+  NEXT_PUBLIC_FF_STRIPE = "1"
 
 # Next.js runtime plugin (Netlify installs automatically for Next.js sites,
 # declared explicitly for CI/CD reproducibility)

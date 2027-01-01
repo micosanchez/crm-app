@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
 
   const event = JSON.parse(payload) as {
     type: string;
-    data: { object: { id: string; payment_intent?: string | null; amount_total?: number | null; metadata?: Record<string, string> } };
+    data: { object: { id: string; payment_intent?: string | null; amount_total?: number | null; payment_status?: string; metadata?: Record<string, string> } };
   };
 
   // Rentals: anything carrying rental metadata (or a dispute / detached card) is handled by the rentals branch.
@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
     const invoiceId = s.metadata?.invoice_id;
     const amount = (s.amount_total ?? 0) / 100;
     if (!invoiceId || amount <= 0) return NextResponse.json({ received: true, skipped: 'no invoice metadata' });
+    if (s.payment_status !== 'paid') return NextResponse.json({ received: true, skipped: 'not paid yet' });
 
     const admin = createAdminClient();
     if (!admin) return NextResponse.json({ error: 'service role not configured' }, { status: 500 }); // Stripe retries
